@@ -2,6 +2,27 @@
   const MINUTES_PER_DAY = 1440;
   const REGULAR_WORK_MINUTES = 8 * 60;
   const LEAVE_NAMES = new Set(['연가', '공가', '병가', '특별휴가']);
+  const isDuty = shift => !shift.isOff && shift.name === '당직';
+  // 인사혁신처 공무원보수 등의 업무지침 제7장 [별표 2] (2026년, 488쪽)
+  const POLICE_RATES_2026 = {
+    순경: { overtime: 11175, night: 3725, holiday: 89830 },
+    경장: { overtime: 12584, night: 4195, holiday: 101153 },
+    경사: { overtime: 12934, night: 4311, holiday: 103969 },
+    경위: { overtime: 13779, night: 4593, holiday: 110763 },
+    경감: { overtime: 15082, night: 5027, holiday: 121237 },
+    경정: { overtime: 16960, night: 5653, holiday: 136331 },
+  };
+  const policeRanks = Object.keys(POLICE_RATES_2026);
+
+  function estimatePay(year, rank, overtimeMinutes, nightMinutes, holidayDays) {
+    // Only the following year is shown as a projection, clearly labelled in the UI.
+    if (![2026, 2027].includes(year) || !policeRanks.includes(rank)) return null;
+    const rates = POLICE_RATES_2026[rank];
+    const overtime = overtimeMinutes / 60 * rates.overtime;
+    const night = Math.floor(nightMinutes * rates.night / 60);
+    const holiday = holidayDays * rates.holiday;
+    return { rateYear: 2026, rates, overtime, night, holiday, total: overtime + night + holiday };
+  }
 
   function durationMinutes(shift) {
     if (shift.isOff) return 0;
@@ -60,11 +81,12 @@
     return shift.isOff && LEAVE_NAMES.has(shift.name);
   }
 
-  function regularMinutesForMonth(monthDate, settings, overrides = {}, holidayEngine = window.HolidayEngine) {
+  function regularWorkForMonth(monthDate, settings, overrides, holidayEngine) {
     const year = monthDate.getFullYear();
     const month = monthDate.getMonth();
     const totalDays = new Date(year, month + 1, 0).getDate();
     let minutes = 0;
+    let officialLeaveMinutes = 0;
     for (let day = 1; day <= totalDays; day += 1) {
       const date = new Date(year, month, day);
       const isRegularDay = date.getDay() >= 1 && date.getDay() <= 5 && !isOfficialHoliday(date, holidayEngine);
@@ -73,9 +95,16 @@
       if (overrides[dateKey] === undefined) continue;
       const shift = window.ShiftEngine.shiftFor(date, settings, overrides);
       const baseShift = window.ShiftEngine.shiftFor(date, settings, {});
-      if (isLeave(shift) && !baseShift.isOff) minutes -= REGULAR_WORK_MINUTES;
+      if (!isLeave(shift) || baseShift.isOff) continue;
+      const deduction = shift.name === '공가' && dateKey >= '2026-12-01' ? 17 * 60 : REGULAR_WORK_MINUTES;
+      minutes -= deduction;
+      if (shift.name === '공가') officialLeaveMinutes += deduction;
     }
-    return Math.max(0, minutes);
+    return { regularMinutes: Math.max(0, minutes), officialLeaveMinutes };
+  }
+
+  function regularMinutesForMonth(monthDate, settings, overrides = {}, holidayEngine = window.HolidayEngine) {
+    return regularWorkForMonth(monthDate, settings, overrides, holidayEngine).regularMinutes;
   }
 
   function payableDurationMinutes(shift, breakMinutes) {
@@ -103,9 +132,14 @@
     let allowanceWorkMinutes = 0;
     let nightWorkMinutes = 0;
     let holidayWorkDays = 0;
+    const handovers = [];
+    let previousDuty = isDuty(window.ShiftEngine.shiftFor(new Date(year, month, 0), settings, overrides));
     for (let day = 1; day <= totalDays; day += 1) {
       const date = new Date(year, month, day);
       const shift = window.ShiftEngine.shiftFor(date, settings, overrides);
+      const duty = isDuty(shift);
+      if (duty !== previousDuty) handovers.push({ day, type: duty ? '시작' : '종료' });
+      previousDuty = duty;
       shiftCounts[shift.name] = (shiftCounts[shift.name] || 0) + 1;
       if (shift.isOff) offDays += 1;
       if (isNight(shift)) nightDays += 1;
@@ -114,10 +148,20 @@
       nightWorkMinutes += nightMinutesForShift(date, shift);
       if (isHolidayPayDate(date, holidayEngine) && coversHolidayWindow(date, shift)) holidayWorkDays += 1;
     }
-    const regularMinutes = regularMinutesForMonth(monthDate, settings, overrides, holidayEngine);
+    // Discard the monthly handover remainder before combining it with shift minutes.
+    const handoverMinutes = handovers.length * 30;
+    const paidHandoverMinutes = Math.floor(handoverMinutes / 60) * 60;
+    workMinutes += handoverMinutes;
+    allowanceWorkMinutes += paidHandoverMinutes;
+    const { regularMinutes, officialLeaveMinutes } = regularWorkForMonth(monthDate, settings, overrides, holidayEngine);
     const overtimeMinutes = calculateOvertimeMinutes(allowanceWorkMinutes, regularMinutes, holidayWorkDays);
     return {
       totalDays,
+      handovers,
+      handoverMinutes,
+      paidHandoverMinutes,
+      officialLeaveMinutes,
+      pay: estimatePay(year, settings.policeRank, overtimeMinutes, nightWorkMinutes, holidayWorkDays),
       shiftCounts,
       offDays,
       nightDays,
@@ -139,6 +183,7 @@
   }
 
   window.ShiftStats = {
+    policeRanks,
     monthSummary,
     durationMinutes,
     isNight,

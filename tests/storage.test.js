@@ -25,6 +25,7 @@ function loadStorage(initial = null, DateImpl = Date) {
     alert: message => alerts.push(message),
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync('stats-engine.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('storage.js', 'utf8'), context);
   return { api: context.window.ShiftStorage, store, alerts };
 }
@@ -34,6 +35,8 @@ assert.deepStrictEqual(Object.keys(fresh.notes), [], 'fresh data should contain 
 assert.strictEqual(fresh.settings.allowanceBreakMinutes, 0);
 assert.deepStrictEqual(Object.keys(fresh.settings.shiftTimeOverrides), []);
 assert.strictEqual(fresh.settings.calendarMode, 'month');
+assert.strictEqual(fresh.settings.policeRank, '');
+assert.strictEqual(loadStorage({ settings: { policeRank: 'constructor' } }).api.load().settings.policeRank, '');
 
 class KoreaMorningDate extends Date {
   constructor(...args) {
@@ -60,6 +63,10 @@ assert.ok(loaded.overrides['2026-07-30'].name.length <= 20);
 assert.strictEqual(loaded.overrides['2026-07-30'].color, '#607D8B');
 assert.strictEqual(loaded.settings.allowanceBreakMinutes, 0, 'legacy backups should get the safe default');
 assert.ok(store.has('shiftcal-web-v1'));
+loaded.settings.policeRank = '경사';
+api.save(loaded);
+assert.strictEqual(api.load().settings.policeRank, '경사');
+assert.strictEqual(api.load().notes['2026-07-29'], '인수인계 확인');
 
 const allowanceSettings = loadStorage({
   settings: {

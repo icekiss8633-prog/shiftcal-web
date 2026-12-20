@@ -13,7 +13,7 @@
   <style>
     .allowance-card { margin-bottom: 14px; background: #f8fbff; }
     .allowance-card .stats-cards { margin: 0; }
-    .allowance-note { margin: 12px 1px 0; color: #718198; font-size: 11px; line-height: 1.55; }
+    .allowance-note { margin: 10px 1px 0; color: #516780; font-size: 12px; line-height: 1.55; }
     .field-unit { display: block; margin-top: 5px; color: #7d8ca0; font-weight: 600; }
     .compact-hint { margin: 8px 0 0; }
     .shift-time-config { margin: 17px 0 4px; padding: 13px; border-radius: 14px; background: #f4f7fb; }
@@ -58,10 +58,26 @@
 
     <section id="statsView" class="app-view hidden-view">
       <div class="view-heading"><h2 id="statsTitle">통계</h2><span id="statsPattern" class="small-badge"></span></div>
+      <div class="breakdown-card allowance-card">
+        <div class="pay-heading">
+          <h3>초과수당 예상 <small>세전</small></h3>
+          <label>경찰 계급<select id="policeRank"><option value="">선택</option></select></label>
+        </div>
+        <div aria-live="polite">
+          <p id="payNotice" class="pay-notice"></p>
+          <strong id="payTotal" class="pay-total"></strong>
+          <div id="payBreakdown"></div>
+        </div>
+      </div>
       <div id="statsCards" class="stats-cards"></div>
       <div class="breakdown-card allowance-card">
-        <h3>초과수당 예상</h3>
+        <h3>수당 계산 내역</h3>
         <div id="allowanceCards" class="stats-cards"></div>
+        <details id="handoverDetails" class="handover-details">
+          <summary id="handoverSummary"></summary>
+          <p id="handoverDates" class="allowance-note"></p>
+        </details>
+        <p id="officialLeaveNote" class="allowance-note" hidden></p>
         <p id="allowanceNote" class="allowance-note"></p>
       </div>
       <div class="breakdown-card"><h3>근무 유형별 현황</h3><div id="shiftBreakdown"></div></div>

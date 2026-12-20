@@ -87,6 +87,7 @@
         : base.settings.allowanceBreakMinutes,
       shiftTimeOverrides: normalizeShiftTimeOverrides(rawSettings.shiftTimeOverrides),
       calendarMode: CALENDAR_MODES.has(rawSettings.calendarMode) ? rawSettings.calendarMode : base.settings.calendarMode,
+      policeRank: window.ShiftStats?.policeRanks.includes(rawSettings.policeRank) ? rawSettings.policeRank : '',
     };
     const notes = {};
     if (isObject(source.notes)) {

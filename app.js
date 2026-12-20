@@ -150,8 +150,39 @@
     });
   }
 
+  const won = value => `${value.toLocaleString('ko-KR')}원`;
+  function durationLabel(minutes) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return [hours || !rest ? `${hours}시간` : '', rest ? `${rest}분` : ''].filter(Boolean).join(' ');
+  }
+
+  function renderPay({ pay, overtimeMinutes, nightWorkMinutes, holidayWorkDays }) {
+    const year = viewDate.getFullYear();
+    $('policeRank').value = data.settings.policeRank;
+    $('payTotal').textContent = pay ? won(pay.total) : '';
+    $('payBreakdown').replaceChildren();
+    if (!pay) {
+      $('payNotice').textContent = data.settings.policeRank
+        ? `${year}년 수당 단가가 등록되지 않았습니다.`
+        : '계급을 선택하면 이달의 예상 수당을 확인할 수 있습니다.';
+      return;
+    }
+    $('payNotice').textContent = year === pay.rateYear
+      ? `${year}년 경찰공무원 단가 기준`
+      : `${year}년 단가 미등록 · ${pay.rateYear}년 단가로 계산한 참고액입니다.`;
+    $('payBreakdown').innerHTML = [
+      ['시간외', durationLabel(overtimeMinutes), pay.rates.overtime, pay.overtime],
+      ['야간', durationLabel(nightWorkMinutes), pay.rates.night, pay.night],
+      ['휴일', `${holidayWorkDays}일`, pay.rates.holiday, pay.holiday],
+    ].map(([label, quantity, rate, amount]) =>
+      `<div class="breakdown-row"><span>${label}<small>${quantity} × ${won(rate)}</small></span><strong>${won(amount)}</strong></div>`
+    ).join('');
+  }
+
   function renderStats() {
     const summary = ShiftStats.monthSummary(viewDate, data.settings, data.overrides, data.notes);
+    renderPay(summary);
     $('statsTitle').textContent = `${fmt(viewDate)} 통계`;
     $('statsPattern').textContent = (ShiftEngine.PATTERNS[data.settings.pattern] || ShiftEngine.PATTERNS.threeShift).name;
     $('statsCards').innerHTML = [
@@ -166,9 +197,16 @@
       ['시간외', summary.overtimeHours, '시간'],
       ['야간근무', summary.nightWorkHours, '시간'],
       ['휴일근무', summary.holidayWorkDays, '일'],
+      ['교대 인정', summary.paidHandoverMinutes / 60, '시간'],
     ].map(([label, value, unit]) => `<div class="stat-card"><span>${label}</span><strong>${value}<small>${unit}</small></strong></div>`).join('');
-    const holidayWarning = summary.holidayDataComplete ? '' : ` · ${viewDate.getFullYear()}년 변동 공휴일 데이터 확인 필요`;
-    $('allowanceNote').textContent = `현업·교대근무 예상치 · 근무 1회당 식사·수면·휴식 ${summary.allowanceBreakMinutes}분 공제 · 시간외 월 합계는 1시간 미만 절사 · 야간 구간의 휴게시간과 대체휴무, 기관별 승인·예산 조건은 별도 확인이 필요합니다.${holidayWarning}`;
+    $('handoverDetails').hidden = !summary.handovers.length;
+    $('handoverSummary').textContent = `교대 ${summary.handovers.length}회 · 기록 ${durationLabel(summary.handoverMinutes)} · 인정 ${durationLabel(summary.paidHandoverMinutes)}`;
+    const dates = summary.handovers.map(({ day, type }) => `${day}일 ${type}`).join(', ');
+    $('handoverDates').textContent = `${dates}. 당직 시작과 종료에 각각 30분을 더하고, 월 합계에서 1시간 미만은 수당 계산에서 제외합니다.`;
+    $('officialLeaveNote').hidden = !summary.officialLeaveMinutes;
+    $('officialLeaveNote').textContent = `공가로 기본근무시간에서 ${durationLabel(summary.officialLeaveMinutes)}을 차감했습니다.`;
+    const holidayWarning = summary.holidayDataComplete ? '' : ` ${viewDate.getFullYear()}년 변동 공휴일은 별도로 확인해 주세요.`;
+    $('allowanceNote').textContent = `근무당 휴게시간 ${summary.allowanceBreakMinutes}분을 제외하고 시간외근무는 월 합계에서 1시간 미만을 버립니다. 실제 지급액은 야간 휴게, 대체휴무, 승인 내역과 기관 예산에 따라 달라질 수 있습니다.${holidayWarning}`;
     const entries = Object.entries(summary.shiftCounts);
     $('shiftBreakdown').innerHTML = entries.map(([name, count]) => `<div class="breakdown-row"><span>${escapeHTML(name)}</span><strong>${count}일</strong></div>`).join('');
   }
@@ -323,6 +361,12 @@
   $('todayButton').onclick = () => { viewDate = new Date(); render(); };
   $('todayCard').onclick = () => openOverride(new Date());
   $('bottomSettings').onclick = openSettings;
+  ShiftStats.policeRanks.forEach(rank => $('policeRank').append(new Option(rank, rank)));
+  $('policeRank').onchange = () => {
+    data.settings.policeRank = $('policeRank').value;
+    ShiftStorage.save(data);
+    renderStats();
+  };
   $('patternSelect').onchange = () => { populateAnchorOptions(); populateShiftTimeSettings(); };
   $('overrideSelect').onchange = handleOverrideChoice;
   document.querySelectorAll('.calendar-mode-button').forEach(button => button.addEventListener('click', () => {

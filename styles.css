@@ -271,9 +271,9 @@ button { touch-action: manipulation; }
   padding: 5px 2px 3px;
   border: 0;
   border-radius: 11px;
-  color: #8a99aa;
+  color: #536a83;
   background: transparent;
-  font-size: 9px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -296,13 +296,26 @@ button { touch-action: manipulation; }
 
 .stats-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
 .stat-card { display: flex; flex-direction: column; gap: 7px; padding: 12px; border: 1px solid #e1e8f2; border-radius: 14px; background: #fff; }
-.stat-card span { color: #7b8b9e; font-size: 10px; }
+.stat-card span { color: #516780; font-size: 12px; }
 .stat-card strong { color: #203c60; font-size: 22px; }
-.stat-card small { margin-left: 3px; color: #7b8b9e; font-size: 10px; font-weight: 600; }
+.stat-card small { margin-left: 3px; color: #516780; font-size: 11px; font-weight: 600; }
 .breakdown-card { padding: 14px; border: 1px solid #e1e8f2; border-radius: 15px; background: #fff; }
 .breakdown-card h3 { margin: 0 0 9px; font-size: 13px; }
 .breakdown-row { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid #edf1f6; font-size: 12px; }
 .breakdown-row strong { color: #315d91; }
+.pay-heading, .pay-heading label { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.pay-heading { justify-content: space-between; }
+.pay-heading h3 { margin: 0; font-size: 16px; }
+.pay-heading small, .pay-heading label, .pay-notice, #payBreakdown small { color: #516780; font-size: 12px; }
+.pay-heading select { min-height: 40px; padding: 0 8px; border-radius: 10px; border: 1px solid #c2d1e2; background: white; color: #203c60; font-size: 16px; }
+.pay-notice { margin: 8px 0 0; line-height: 1.5; }
+.pay-total:not(:empty) { display: block; margin: 4px 0 10px; color: #203c60; font-size: 27px; }
+#payBreakdown .breakdown-row { font-size: 14px; align-items: center; gap: 8px; }
+#payBreakdown strong { white-space: nowrap; }
+#payBreakdown small { display: block; margin-top: 3px; }
+.handover-details { margin-top: 10px; color: #315d91; font-size: 13px; }
+.handover-details summary { padding: 8px 0; cursor: pointer; font-weight: 700; }
+.handover-details p { margin-top: 0; }
 
 .settings-form { width: min(92vw, 420px); max-height: min(88vh, 680px); padding: 20px; overflow: auto; border: 0; border-radius: 20px; color: #172033; }
 dialog::backdrop { background: #0f172a80; }
