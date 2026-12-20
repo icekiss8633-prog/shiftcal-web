@@ -53,6 +53,11 @@
 
     <section id="notesView" class="app-view hidden-view">
       <div class="view-heading"><h2>메모</h2><span id="notesCount" class="count-badge"></span></div>
+      <div class="exchange-actions">
+        <button type="button" class="secondary-button" id="openRoster">월별 근무표 복사</button>
+        <button type="button" class="primary-button" id="openPaste">메모 붙여넣기</button>
+      </div>
+      <p id="exchangeResult" role="status"></p>
       <div id="notesList" class="notes-list"></div>
     </section>
 
@@ -90,6 +95,34 @@
       <button class="bottom-nav-item" id="bottomSettings"><span>⚙</span><b>설정</b></button>
     </nav>
   </main>
+
+  <dialog id="exchangeDialog" aria-labelledby="exchangeTitle">
+    <div class="settings-form exchange-panel">
+      <div class="dialog-header">
+        <h2 id="exchangeTitle"></h2>
+        <button type="button" id="closeExchange" class="close-button" aria-label="닫기">×</button>
+      </div>
+      <div class="exchange-month">
+        <button type="button" id="previousExchange" class="nav-button" aria-label="이전 달">‹</button>
+        <strong id="exchangeMonth" aria-live="polite"></strong>
+        <button type="button" id="nextExchange" class="nav-button" aria-label="다음 달">›</button>
+      </div>
+      <div id="rosterPanel">
+        <p>날짜별 근무 이름과 시간을 복사합니다. 메모·계급·수당은 제외됩니다.</p>
+        <textarea id="rosterText" aria-label="복사할 근무표" readonly rows="9"></textarea>
+        <p>복사한 근무표를 대화창에 붙여넣으세요. 메모를 받을 때 쓸 답변 형식도 함께 복사됩니다.</p>
+        <button id="copyRoster" type="button" class="primary-button">근무표 복사</button>
+        <p id="copyStatus" role="status"></p>
+      </div>
+      <div id="pastePanel">
+        <p>‘날짜 | 메모’ 형식으로 여러 줄을 한 번에 붙여넣으세요. 기존 메모는 유지하고 중복은 건너뜁니다.</p>
+        <textarea id="pasteText" aria-label="날짜별 메모 붙여넣기" rows="4" spellcheck="false"></textarea>
+        <p id="pasteStatus" role="status"></p>
+        <div id="pastePreview"></div>
+        <button type="button" id="addNotes" class="primary-button" disabled>메모 추가</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="settingsDialog">
     <form method="dialog" id="settingsForm" class="settings-form">

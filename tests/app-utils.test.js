@@ -35,4 +35,35 @@ const objectOverride = { name: '교육', color: '#607D8B', startHour: 9, startMi
 const snapshots = U.snapshotOverrides({ '2026-07-29': 1, '2026-07-30': objectOverride }, settings, E);
 assert.strictEqual(snapshots['2026-07-29'].name, '야간');
 assert.deepStrictEqual(snapshots['2026-07-30'], objectOverride);
+
+const roster = U.monthRoster(july, {
+  ...settings, policeRank: '경위', shiftTimeOverrides: { threeShift: {
+    주간: { startHour: 9, startMinute: 0, endHour: 2, endMinute: 0 },
+  } },
+}, { '2026-07-30': presets.annual, '2026-07-31': { ...objectOverride, endHour: 9, endMinute: 30 } });
+assert.ok(roster.includes('2026-07-29 (수) 주간 09:00 ~ 다음 날 02:00'));
+assert.ok(roster.includes('2026-07-30 (목) 연가\n'));
+assert.ok(roster.includes('2026-07-31 (금) 교육 09:00 ~ 09:30'));
+assert.strictEqual(roster.split('\n').filter(line => line.startsWith('2026-07-')).length, 31);
+assert.ok(!roster.includes('경위') && !roster.includes('2026-08-'));
+assert.ok(U.monthRoster(new Date(2028, 1, 1), settings, {}).includes('2028-02-29'));
+
+const oldNotes = { '2026-07-03': '기존 메모\n옛 일정', '2026-07-04': '남겨둘 메모' };
+const input = '2026-07-03 | 옛 일정\r\n2026-07-03 | 운동\n2026-07-03 | 운동\n2026-07-03 | 독서\n2026-07-05 | <준비>\n';
+const preview = U.previewNotes(input, july, oldNotes);
+assert.strictEqual(preview.error, '');
+assert.strictEqual(preview.duplicates, 2);
+assert.strictEqual(preview.changes['2026-07-03'], '기존 메모\n옛 일정\n운동\n독서');
+assert.strictEqual(preview.changes['2026-07-05'], '<준비>');
+assert.strictEqual(preview.changes['2026-07-04'], undefined);
+assert.strictEqual(oldNotes['2026-07-03'], '기존 메모\n옛 일정');
+assert.strictEqual(Object.keys(U.previewNotes(input, july, preview.changes).changes).length, 0);
+for (const invalid of ['2026-07-00 | 일정', '2026-07-32 | 일정', '2026-08-02 | 일정', '2026-07-01 | ', '메모', roster,
+  '2026-07-03 | ' + '가'.repeat(500)]) {
+  const rejected = U.previewNotes('2026-07-05 | 정상\n' + invalid, july, oldNotes);
+  assert.ok(rejected.error);
+  assert.strictEqual(Object.keys(rejected.changes).length, 0);
+}
+assert.ok(U.previewNotes('2027-02-29 | 일정', new Date(2027, 1, 1), {}).error);
+assert.strictEqual(U.previewNotes('2028-02-29 | 일정', new Date(2028, 1, 1), {}).error, '');
 console.log('app utility contracts: PASS');

@@ -67,6 +67,12 @@ loaded.settings.policeRank = '경사';
 api.save(loaded);
 assert.strictEqual(api.load().settings.policeRank, '경사');
 assert.strictEqual(api.load().notes['2026-07-29'], '인수인계 확인');
+const updated = { ...loaded, notes: { ...loaded.notes, '2026-07-30': '다른 화면의 메모' } };
+api.saveIfUnchanged(loaded, updated);
+assert.throws(() => api.saveIfUnchanged(loaded, loaded), /새로고침/);
+assert.strictEqual(api.load().notes['2026-07-30'], '다른 화면의 메모');
+assert.strictEqual(api.load().settings.policeRank, '경사');
+assert.strictEqual(api.load().overrides['2026-07-29'], 1);
 
 const allowanceSettings = loadStorage({
   settings: {

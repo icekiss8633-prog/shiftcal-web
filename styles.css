@@ -286,12 +286,26 @@ button { touch-action: manipulation; }
 .small-badge { font-size: 9px; }
 
 .notes-list { display: grid; gap: 8px; }
+.exchange-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.exchange-actions button, .exchange-panel button { min-height: 44px; font-weight: 700; }
+.exchange-actions button { font-size: 14px; }
+.exchange-actions .secondary-button { background: #e1ebf7; }
+.exchange-panel .dialog-header { margin-bottom: 4px; }
+.exchange-month { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; background: #edf4fd; border-radius: 12px; }
+.exchange-panel p, #exchangeResult { margin: 12px 0; color: #415c78; font-size: 13px; line-height: 1.55; word-break: keep-all; }
+.exchange-panel p:empty, #exchangeResult:empty { margin: 0; }
+.exchange-panel textarea { font: inherit; font-size: 16px; }
+.exchange-panel .primary-button { width: 100%; margin-top: 8px; }
+.exchange-panel .primary-button:disabled { color: #516780; background: #e4ebf4; }
+.exchange-panel .close-button { min-width: 44px; color: #526581; }
+#pasteStatus.error { color: #a13232; }
+#pastePreview p { padding: 10px; border-radius: 10px; background: #edf4fd; color: #203c60; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-card, .empty-card { width: 100%; padding: 13px; border: 1px solid #e1e8f2; border-radius: 14px; background: #fff; box-shadow: 0 5px 14px #1e3a5f08; text-align: left; }
 .note-card { display: grid; grid-template-columns: 1fr auto; gap: 4px; cursor: pointer; }
-.note-date { color: #6680a5; font-size: 10px; font-weight: 700; }
+.note-date { color: #486484; font-size: 11px; font-weight: 700; }
 .note-card strong { display: -webkit-box; overflow: hidden; font-size: 13px; line-height: 1.4; white-space: pre-wrap; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .note-arrow { grid-row: 1 / 3; grid-column: 2; align-self: center; color: #8da1b8; font-size: 22px; }
-.empty-card { display: flex; flex-direction: column; gap: 7px; padding: 30px 14px; color: #7b8b9e; text-align: center; }
+.empty-card { display: flex; flex-direction: column; gap: 7px; padding: 30px 14px; color: #516780; text-align: center; }
 .empty-card strong { color: #315d91; }
 
 .stats-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }

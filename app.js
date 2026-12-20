@@ -150,6 +150,96 @@
     });
   }
 
+  let exchangeMonth;
+  let copiedMonth;
+  function renderExchange() {
+    $('exchangeMonth').textContent = fmt(exchangeMonth);
+    $('copyStatus').textContent = '';
+    if (!$('rosterPanel').hidden) {
+      $('rosterText').value = ShiftWebUtils.monthRoster(exchangeMonth, data.settings, data.overrides);
+      $('rosterText').scrollTop = 0;
+    } else {
+      const key = ShiftEngine.key(exchangeMonth);
+      $('pasteText').placeholder = `${key} | 10시 운동\n${key} | 장보기`;
+      renderPreview();
+    }
+  }
+
+  function openExchange(paste) {
+    exchangeMonth = moveMonth(paste && copiedMonth ? copiedMonth : viewDate, 0);
+    $('exchangeResult').textContent = '';
+    $('exchangeTitle').textContent = paste ? '메모 붙여넣기' : '월별 근무표 복사';
+    $('rosterPanel').hidden = paste;
+    $('pastePanel').hidden = !paste;
+    renderExchange();
+    $('exchangeDialog').showModal();
+    $('exchangeDialog').querySelector('.exchange-panel').scrollTop = 0;
+  }
+
+  function renderPreview() {
+    const { changes, duplicates, error } = ShiftWebUtils.previewNotes($('pasteText').value, exchangeMonth, data.notes);
+    const entries = Object.entries(changes).sort(([a], [b]) => a.localeCompare(b));
+    const skipped = duplicates ? `중복 메모 ${duplicates}건을 건너뛰었습니다.` : '';
+    $('pasteStatus').classList.toggle('error', Boolean(error));
+    $('pasteStatus').textContent = error || (entries.length ? `저장 후 미리보기 · ${entries.length}일분${skipped ? ' · ' + skipped : ''}` : skipped);
+    $('pastePreview').replaceChildren();
+    for (const [key, note] of entries) {
+      const row = document.createElement('p');
+      row.textContent = `${key} · ${data.notes[key] ? '기존 메모에 추가' : '새 메모'}\n${note}`;
+      $('pastePreview').append(row);
+    }
+    $('addNotes').disabled = !entries.length;
+    return changes;
+  }
+
+  $('openRoster').onclick = () => openExchange(false);
+  $('openPaste').onclick = () => openExchange(true);
+  $('closeExchange').onclick = () => $('exchangeDialog').close();
+  $('exchangeDialog').onclose = () => {
+    $('rosterText').value = '';
+    $('pasteText').value = '';
+    $('pastePreview').replaceChildren();
+  };
+  function moveExchange(offset) {
+    exchangeMonth = moveMonth(exchangeMonth, offset);
+    renderExchange();
+  }
+  $('previousExchange').onclick = () => moveExchange(-1);
+  $('nextExchange').onclick = () => moveExchange(1);
+  $('copyRoster').onclick = async () => {
+    const field = $('rosterText');
+    const month = exchangeMonth;
+    copiedMonth = month;
+    try {
+      await navigator.clipboard.writeText(field.value);
+      if (exchangeMonth === month) $('copyStatus').textContent = `${fmt(month)} 근무표를 복사했습니다.`;
+    } catch {
+      if (exchangeMonth !== month || !$('exchangeDialog').open) return;
+      field.focus();
+      field.select();
+      $('copyStatus').textContent = '자동 복사가 되지 않았습니다. 위에서 선택한 근무표를 직접 복사해 주세요.';
+    }
+  };
+  $('pasteText').oninput = renderPreview;
+  $('addNotes').onclick = () => {
+    const changes = renderPreview();
+    const count = Object.keys(changes).length;
+    if (!count) return;
+    const next = { ...data, notes: { ...data.notes, ...changes } };
+    try {
+      ShiftStorage.saveIfUnchanged(data, next);
+    } catch (error) {
+      $('pasteStatus').classList.add('error');
+      $('pasteStatus').textContent = error.message;
+      return;
+    }
+    data = next;
+    $('exchangeDialog').close();
+    render();
+    $('exchangeResult').textContent = `${fmt(exchangeMonth)} 메모 ${count}일분을 추가했습니다.`;
+    copiedMonth = null;
+  };
+
   const won = value => `${value.toLocaleString('ko-KR')}원`;
   function durationLabel(minutes) {
     const hours = Math.floor(minutes / 60);

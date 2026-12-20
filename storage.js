@@ -137,6 +137,23 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalize(data)));
   }
 
+  function saveIfUnchanged(previous, next) {
+    let current;
+    try {
+      current = normalize(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'));
+    } catch {
+      throw new Error('저장된 데이터를 읽지 못했습니다. 메모는 추가되지 않았습니다.');
+    }
+    if (JSON.stringify(current) !== JSON.stringify(normalize(previous))) {
+      throw new Error('다른 화면에서 일정이 바뀌었습니다. 새로고침 후 메모를 다시 붙여넣어 주세요.');
+    }
+    try {
+      save(next);
+    } catch {
+      throw new Error('메모를 저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요.');
+    }
+  }
+
   function exportData(data) {
     const blob = new Blob([JSON.stringify({ ...normalize(data), exportedAt: new Date().toISOString(), app: 'ShiftCal Web', version: 1 }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -164,5 +181,5 @@
     reader.readAsText(file);
   }
 
-  window.ShiftStorage = { load, save, exportData, importData };
+  window.ShiftStorage = { load, save, saveIfUnchanged, exportData, importData };
 })();

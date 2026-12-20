@@ -55,5 +55,44 @@
     }));
   }
 
-  window.ShiftWebUtils = { escapeHTML, safeColor, moveMonth, addDays, startOfWeek, periodTitle, findPresetKey, snapshotOverrides };
+  function monthRoster(month, settings, overrides) {
+    const engine = window.ShiftEngine;
+    const lines = [`${periodTitle(month)} 근무표`];
+    const days = addDays(moveMonth(month, 1), -1).getDate();
+    for (let day = 1; day <= days; day++) {
+      const date = new Date(month.getFullYear(), month.getMonth(), day);
+      const shift = engine.shiftFor(date, settings, overrides);
+      const time = shift.isOff ? '' : ' ' + engine.timeRange(shift);
+      lines.push(`${engine.key(date)} (${'일월화수목금토'[date.getDay()]}) ${shift.name.replace(/\s+/g, ' ')}${time}`);
+    }
+    lines.push('', '메모를 제안할 때는 설명 없이 YYYY-MM-DD | 메모 내용 형식으로 한 줄에 하나씩 작성해 주세요.');
+    return lines.join('\n');
+  }
+
+  function previewNotes(input, month, notes) {
+    const changes = {};
+    let duplicates = 0;
+    const invalid = error => ({ error, changes: {}, duplicates: 0 });
+    const prefix = window.ShiftEngine.key(month).slice(0, 7);
+    for (const [index, line] of input.split(/\r?\n/).entries()) {
+      if (!line.trim()) continue;
+      const match = line.trim().match(/^(\d{4}-\d{2}-\d{2})\s*\|\s*(.+)$/);
+      if (!match) return invalid(`${index + 1}번째 줄을 ‘날짜 | 메모’ 형식으로 입력해 주세요.`);
+      const [, key, note] = match;
+      if (!key.startsWith(prefix) || window.ShiftEngine.key(window.ShiftEngine.fromKey(key)) !== key) {
+        return invalid(`${index + 1}번째 줄의 날짜를 확인해 주세요. ${periodTitle(month)}만 추가할 수 있습니다.`);
+      }
+      const current = changes[key] || notes[key] || '';
+      if (current.split('\n').some(text => text.trim() === note)) {
+        duplicates++;
+        continue;
+      }
+      const merged = current ? `${current}\n${note}` : note;
+      if (merged.length > 500) return invalid(`${key} 메모가 기존 내용과 합쳐 500자를 넘습니다. 새 메모를 줄여 주세요.`);
+      changes[key] = merged;
+    }
+    return { changes, duplicates, error: '' };
+  }
+
+  window.ShiftWebUtils = { escapeHTML, safeColor, moveMonth, addDays, startOfWeek, periodTitle, findPresetKey, snapshotOverrides, monthRoster, previewNotes };
 })();

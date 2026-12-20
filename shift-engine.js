@@ -38,7 +38,8 @@
     if (shift.isOff) return '근무 시간 없음';
     const start = `${pad(shift.startHour % 24)}:${pad(shift.startMinute)}`;
     const end = `${pad(shift.endHour % 24)}:${pad(shift.endMinute)}`;
-    return shift.endHour >= 24 || shift.endHour <= shift.startHour ? `${start} ~ 다음 날 ${end}` : `${start} ~ ${end}`;
+    const nextDay = shift.endHour >= 24 || shift.endHour * 60 + shift.endMinute <= shift.startHour * 60 + shift.startMinute;
+    return nextDay ? `${start} ~ 다음 날 ${end}` : `${start} ~ ${end}`;
   }
   window.ShiftEngine = { PATTERNS, key, fromKey, shiftFor, timeRange };
 })();
