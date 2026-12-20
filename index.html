@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; connect-src 'self' https://accounts.google.com/gsi/ https://www.googleapis.com/calendar/v3/; frame-src https://accounts.google.com/gsi/; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="theme-color" content="#0f172a">
   <meta name="description" content="교대근무 일정과 메모를 간편하게 관리하는 개인용 달력">
   <link rel="manifest" href="manifest.json">
@@ -49,6 +49,7 @@
         <div id="calendarGrid" class="calendar-grid" aria-live="polite"></div>
       </section>
       <p class="privacy-note">일정과 설정은 이 브라우저에만 저장됩니다.</p>
+      <button id="calendarSyncStatus" class="sync-link" type="button" hidden></button>
     </section>
 
     <section id="notesView" class="app-view hidden-view">
@@ -124,9 +125,55 @@
     </div>
   </dialog>
 
+  <dialog id="syncDialog" aria-labelledby="syncTitle">
+    <div class="settings-form sync-panel">
+      <div class="dialog-header"><h2 id="syncTitle">Google 캘린더</h2><button type="button" class="close-button" id="closeSync" aria-label="닫기">×</button></div>
+      <div class="sync-info">
+        <strong>ShiftCal 근무 → Google</strong>
+        <p>선택한 기간의 날짜·근무 이름·시간만 보냅니다. 계급, 수당, 개인 메모는 보내지 않습니다.</p>
+        <strong>ShiftCal 메모 ← Google</strong>
+        <p>피클·뮤즈가 이 캘린더에 등록한 일정 제목과 시작 시각을 달력에 표시합니다.</p>
+      </div>
+      <section id="syncSetup">
+        <details id="syncGuide">
+          <summary>처음 연결하시나요? 클라이언트 ID 발급 방법</summary>
+          <ol>
+            <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">Google Cloud에서 프로젝트 만들기</a>를 열어 ShiftCal 전용 프로젝트를 만드세요. 이후에도 같은 프로젝트를 선택하세요.</li>
+            <li><a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a>에서 ‘사용’을 누르세요.</li>
+            <li><a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer">Google 인증 플랫폼</a>에서 앱 이름과 연락처를 설정하세요. 개인 계정은 ‘외부’를 선택하고 ‘대상’에서 본인 계정을 테스트 사용자로 추가하세요.</li>
+            <li>‘데이터 액세스’에서 Calendar API의 <code>calendar.app.created</code>와 <code>calendar.calendarlist.readonly</code> 범위를 선택하세요.</li>
+            <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">클라이언트 만들기</a>에서 ‘웹 애플리케이션’을 선택하세요. ‘승인된 JavaScript 원본’에는 아래 주소만 등록하세요. 뒤에 경로를 붙이지 마세요.
+              <code id="syncOrigin"></code>
+            </li>
+            <li>발급된 클라이언트 ID만 아래에 붙여넣으세요. 보안 비밀이나 API 키는 필요 없습니다.</li>
+          </ol>
+        </details>
+        <label>웹 애플리케이션 클라이언트 ID<input id="syncClient" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
+        <p>전용 캘린더를 찾기 위해 목록을 확인합니다. 기본 캘린더의 일정은 읽지 않습니다.</p>
+        <button id="syncConnect" type="button" class="primary-button">Google 연결 준비</button>
+      </section>
+      <section id="syncConfirm" hidden>
+        <strong id="syncAccount"></strong>
+        <label>자동 동기화 기간
+          <select id="syncMonths"><option value="1">이번 달만</option><option value="2">이번 달과 다음 달</option></select>
+        </label>
+        <label>보낼 근무표 · 한국 시간<textarea id="syncPreview" readonly rows="5"></textarea></label>
+        <p>처음에는 전용 캘린더 두 개를 만듭니다. 매월 대상 기간이 이동하며, 이전에 전송한 일정은 Google에 남습니다. 근무표 원본이 있는 기기 한 곳에서만 연결하세요.</p>
+        <p>기관에서 외부 공유를 허용한 일정인지 확인하세요. 같은 Google 계정을 쓰는 에이전트의 권한은 별도로 제한되지 않습니다.</p>
+        <button id="syncStart" type="button" class="primary-button">이 근무표로 동기화 시작</button>
+        <p>피클·뮤즈에는 “ShiftCal 근무는 조회만 하고, 메모는 ShiftCal 메모에 일정 제목으로 등록해 줘”라고 요청하세요.</p>
+      </section>
+      <p id="syncMessage" role="status"></p>
+      <button id="syncStop" type="button" class="secondary-button" hidden>이 기기에서 연결 해제</button>
+      <p>앱을 사용 중일 때 자동으로 동기화합니다. 앱을 다시 열거나 인증이 만료되면 재연결이 필요할 수 있습니다. 연결을 해제해도 Google 일정은 삭제되지 않습니다.</p>
+      <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Google 계정에서 접근 권한 관리</a>
+    </div>
+  </dialog>
+
   <dialog id="settingsDialog">
     <form method="dialog" id="settingsForm" class="settings-form">
       <div class="dialog-header"><h2>근무 설정</h2><button value="cancel" class="close-button" aria-label="닫기">×</button></div>
+      <button type="button" id="openSync" class="secondary-button">Google 캘린더 연동</button>
       <label>근무 패턴<select id="patternSelect"></select></label>
       <label class="anchor-label">기준일<input id="anchorDate" type="date" required></label>
       <label>기준일 근무<select id="anchorIndex"></select></label>
@@ -154,6 +201,7 @@
         <label class="color-label">근무 색상<input id="customColor" type="color" value="#607D8B"></label>
         <label class="checkbox-label"><input id="customIsOff" type="checkbox"> 근무 시간이 없는 일정 (연가·공가 등)</label>
       </div>
+      <div class="sync-info" id="googleNote" hidden><strong>Google 캘린더 · 읽기 전용</strong><p id="googleNoteText"></p></div>
       <label>메모<textarea id="noteInput" rows="4" maxlength="500" placeholder="이 날짜에 남길 메모를 입력해 주세요"></textarea></label>
       <div class="form-actions"><button value="cancel" class="secondary-button">취소</button><button id="clearOverride" type="button" class="danger-button">근무 변경 해제</button><button id="saveOverride" value="default" class="primary-button">저장</button></div>
     </form>
@@ -163,6 +211,8 @@
   <script src="holiday-engine.js"></script>
   <script src="app-utils.js"></script>
   <script src="storage.js"></script>
+  <script src="calendar-sync.js"></script>
+  <script src="calendar-ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

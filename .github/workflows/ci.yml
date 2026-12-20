@@ -26,6 +26,8 @@ jobs:
       - name: Syntax checks
         run: |
           node --check app.js
+          node --check calendar-sync.js
+          node --check calendar-ui.js
           node --check storage.js
           node --check shift-engine.js
           node --check stats-engine.js
@@ -35,6 +37,7 @@ jobs:
       - name: Contract tests
         run: |
           node tests/storage.test.js
+          node tests/calendar-sync.test.js
           node tests/custom-shift.test.js
           node tests/custom-shift-catalog.test.js
           node tests/stats-engine.test.js

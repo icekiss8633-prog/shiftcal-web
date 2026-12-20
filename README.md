@@ -1,6 +1,6 @@
 # ShiftCal Web
 
-광고·로그인·외부 서버 없이 개인용으로 사용하는 교대근무 PWA 초안.
+광고나 회원가입 없이 브라우저에 저장하는 개인용 교대근무 PWA. Google 캘린더 연결은 선택 사항이다.
 
 ## 현재 구현
 - ShiftCal Swift 원본의 주요 패턴 9개
@@ -42,7 +42,23 @@ python3 -m http.server 4173
 3. 메모 → 메모 붙여넣기에서 달을 확인하고 답변을 붙여넣는다. 미리보기를 확인한 뒤 ‘메모 추가’를 누른다. 기존 메모 아래에 추가하며, 같은 날짜에 이미 있는 동일한 줄은 제외한다.
 4. 날짜·형식이 틀리거나 날짜별 합계가 500자를 넘으면 저장하지 않는다. 해당 줄을 고친 다음 다시 확인한다.
 
-자동 동기화나 외부 전송은 없다. 공유할 때는 전체 데이터가 포함되는 JSON 백업 대신 월별 복사를 사용한다.
+월별 복사·붙여넣기는 자동으로 전송하지 않는다. 전체 데이터가 포함되는 JSON 백업은 다른 사람에게 보내지 않는다.
+
+## 선택 기능: Google 캘린더와 피클·뮤즈
+
+근무 원본이 있는 기기 **한 곳**에서만 설정 → Google 캘린더 연동을 연다. 외부에 공유할 수 있는 근무표인지 먼저 확인한다. 이 기능은 다른 기기의 근무표를 복원하는 기능이 아니다. 여러 기기에서 동시에 전송하면 서로 다른 근무표가 반영될 수 있다.
+
+1. [Google Cloud](https://console.cloud.google.com/projectcreate)에서 전용 프로젝트를 만들고 [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)를 사용 설정한다. [Google 인증 플랫폼](https://console.cloud.google.com/auth/branding)에서 앱 이름·연락처 및 대상(개인 계정은 외부)을 설정하고 테스트 사용자에 본인을 등록한다.
+2. 데이터 액세스에서 `https://www.googleapis.com/auth/calendar.app.created`(앱에서 만든 캘린더)와 `https://www.googleapis.com/auth/calendar.calendarlist.readonly`(계정 및 기존 캘린더 식별용 목록 읽기)를 선택한다. [Google 공식 안내](https://developers.google.com/workspace/calendar/api/quickstart/js)
+3. [웹 애플리케이션 클라이언트](https://console.cloud.google.com/auth/clients)를 만들고 승인된 JavaScript 원본에 `https://icekiss8633-prog.github.io`만 등록한다. 경로·끝 슬래시 없이 입력한다. 개발 시에는 실제 로컬 원본도 별도로 등록한다. 클라이언트 ID만 앱에 입력한다. 클라이언트 보안 비밀·API 키는 사용하지 않는다.
+4. Google 연결 준비 → Google 계정 선택 → 계정, 기간, 보낼 근무표를 확인하고 ‘이 근무표로 동기화 시작’을 누른다. 전용 캘린더는 최초 확인 후 생성한다. 이름이 같은 개인 캘린더가 있으면 자동으로 사용하지 않는다.
+5. 피클·뮤즈에서 보조 캘린더 사용을 허용하고 “ShiftCal 근무는 조회만 하고, 메모는 ShiftCal 메모에 일정 제목으로 등록해 줘”라고 요청한다. 같은 계정에 부여된 에이전트 권한은 앱에서 제한할 수 없다. 다른 계정이라면 Google에서 근무 캘린더는 조회, 메모 캘린더는 일정 수정 권한으로 별도 공유할 수 있다. 수정 권한에는 삭제도 포함된다. 앱은 누구와도 자동으로 공유하지 않는다.
+
+동기화 범위는 한국 시간 기준 이번 달 또는 이번 달부터 다음 달 말까지이며 매월 이동한다. 근무명(사용자 지정 이름 포함)과 날짜·시각만 ‘ShiftCal 근무’에 보낸다. Google의 근무 수정은 앱으로 가져오지 않는다. 근무 변경은 ShiftCal에서 한다. ‘ShiftCal 메모’ 일정은 시작일에 제목과 시작 시각을 읽기 전용으로 표시한다. 개인 메모는 보내지 않는다.
+
+인증이 유효할 때 앱으로 돌아오거나 근무 저장·네트워크 재연결 시, 화면을 보는 동안 2분마다 동기화한다. 끊긴 경우 다음 동기화 때 Google과 다시 비교한다. [Google 브라우저 인증 방식](https://developers.google.com/identity/oauth2/web/guides/use-token-model)에 따라 토큰은 메모리에만 유지한다. 재실행·인증 만료 시 계정을 다시 선택하고 전송을 확인한다. 연결 정보(클라이언트 ID·계정·기간)와 최근 Google 메모는 기기 안에 별도로 저장하며 JSON 백업에는 포함하지 않는다.
+
+‘이 기기에서 연결 해제’는 로컬 연결 정보와 Google 메모 사본을 지운다. 기존 Google 일정과 로컬 개인 메모는 지우지 않는다. 필요하면 [Google 계정에서 접근 권한](https://myaccount.google.com/connections)을 취소한다. 다른 앱의 동일 계정 접근도 따로 관리해야 한다.
 
 ## 초과수당 예상 기준
 
@@ -65,3 +81,4 @@ python3 -m http.server 4173
 - `AGENTS.md`에 ShiftCalWeb 작업 규칙·필수 검증 절차를 기록한다.
 - `main` push와 pull request마다 GitHub Actions가 문법 검사와 전체 계약 테스트를 실행한다.
 - Pages 배포는 `.github/workflows/pages.yml`이 담당한다.
+- Google 연동은 `node --check calendar-sync.js`, `node --check calendar-ui.js`, `node tests/calendar-sync.test.js`로 계정 없이 검증한다.

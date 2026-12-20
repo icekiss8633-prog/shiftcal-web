@@ -317,6 +317,25 @@ button { touch-action: manipulation; }
 .breakdown-card h3 { margin: 0 0 9px; font-size: 13px; }
 .breakdown-row { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid #edf1f6; font-size: 12px; }
 .breakdown-row strong { color: #315d91; }
+.sync-panel { font-size: 14px; line-height: 1.55; }
+.sync-panel .dialog-header { margin-bottom: 6px; }
+.sync-panel .close-button { min-width: 44px; color: #486484; }
+.sync-panel p, .sync-info p { margin: 5px 0 12px; font-size: 13px; color: #445c76; word-break: keep-all; overflow-wrap: anywhere; }
+.sync-info { margin-bottom: 12px; padding: 14px; border-radius: 14px; background: #edf4fd; color: #203c60; }
+.sync-info p:last-child { margin-bottom: 0; }
+.sync-panel summary { cursor: pointer; padding: 10px 0; color: #244e80; font-weight: 700; }
+.sync-panel ol { padding-left: 20px; font-size: 13px; }
+.sync-panel li { margin-bottom: 10px; }
+.sync-panel a { color: #245a90; }
+.sync-panel code, #syncAccount { overflow-wrap: anywhere; }
+#syncOrigin { display: block; padding: 8px; margin-top: 6px; background: #edf4fd; user-select: all; -webkit-user-select: all; }
+#syncClient, #syncMonths, #syncPreview { font: inherit; font-size: 16px; }
+#googleNoteText { white-space: pre-wrap; }
+.sync-panel button:not(.close-button), #openSync { width: 100%; min-height: 44px; font-size: 14px; font-weight: 700; }
+.sync-panel button:disabled { background: #e4ebf4; color: #516780; }
+.sync-panel #syncMessage { margin-top: 12px; font-weight: 700; }
+#syncMessage.error { color: #a13232; }
+.sync-link { width: 100%; min-height: 32px; border: 0; background: transparent; color: #315d91; font-size: 12px; cursor: pointer; }
 .pay-heading, .pay-heading label { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .pay-heading { justify-content: space-between; }
 .pay-heading h3 { margin: 0; font-size: 16px; }

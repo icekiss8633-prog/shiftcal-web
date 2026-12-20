@@ -1,6 +1,17 @@
 (() => {
   const $ = id => document.getElementById(id);
   let data = ShiftStorage.load();
+  let googleNotes = {};
+  const noteFor = key => [data.notes[key], googleNotes[key]].filter(Boolean).join('\n');
+  function combinedNotes() {
+    const notes = { ...data.notes };
+    Object.keys(googleNotes).forEach(key => { notes[key] = noteFor(key); });
+    return notes;
+  }
+  function showGoogleNote(key) {
+    $('googleNote').hidden = !googleNotes[key];
+    $('googleNoteText').textContent = googleNotes[key] || '';
+  }
   let viewDate = new Date();
   let overrideDate = null;
   let currentView = 'calendarView';
@@ -60,7 +71,7 @@
     const date = new Date();
     const key = ShiftEngine.key(date);
     const shift = ShiftEngine.shiftFor(date, data.settings, data.overrides);
-    const note = previewText(data.notes[key]);
+    const note = previewText(noteFor(key));
     $('todayCard').innerHTML = `<span class="today-main"><span class="today-label">오늘 · ${escapeHTML(date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }))}</span><strong class="today-shift">${escapeHTML(shift.name)}</strong></span><span class="today-meta">${escapeHTML(ShiftEngine.timeRange(shift))}${data.overrides[key] !== undefined ? ' · 변경' : ''}</span>${note ? `<span class="today-note">${escapeHTML(note)}</span>` : ''}`;
   }
 
@@ -68,7 +79,7 @@
     const key = ShiftEngine.key(date);
     const shift = ShiftEngine.shiftFor(date, data.settings, data.overrides);
     const holiday = HolidayEngine.eventFor(date);
-    const note = previewText(data.notes[key]);
+    const note = previewText(noteFor(key));
     const cell = document.createElement('button');
     cell.className = 'day-cell';
     if (date.getMonth() !== viewDate.getMonth()) cell.classList.add('muted');
@@ -86,7 +97,7 @@
     const key = ShiftEngine.key(date);
     const shift = ShiftEngine.shiftFor(date, data.settings, data.overrides);
     const holiday = HolidayEngine.eventFor(date);
-    const note = previewText(data.notes[key]);
+    const note = previewText(noteFor(key));
     const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
     const row = document.createElement('button');
     row.className = 'agenda-row';
@@ -131,7 +142,7 @@
   }
 
   function renderNotes() {
-    const entries = Object.entries(data.notes).filter(([, note]) => String(note).trim()).sort(([a], [b]) => b.localeCompare(a));
+    const entries = Object.entries(combinedNotes()).filter(([, note]) => String(note).trim()).sort(([a], [b]) => b.localeCompare(a));
     $('notesCount').textContent = `${entries.length}개`;
     $('notesList').innerHTML = '';
     if (!entries.length) {
@@ -145,6 +156,7 @@
       item.className = 'note-card';
       item.innerHTML = `<span class="note-date">${date.getMonth() + 1}월 ${date.getDate()}일 · ${escapeHTML(shift.name)}</span><strong></strong><span class="note-arrow">›</span>`;
       item.querySelector('strong').textContent = note;
+      if (googleNotes[dateKey]) item.querySelector('.note-date').append(' · Google');
       item.addEventListener('click', () => openOverride(date));
       $('notesList').append(item);
     });
@@ -271,7 +283,7 @@
   }
 
   function renderStats() {
-    const summary = ShiftStats.monthSummary(viewDate, data.settings, data.overrides, data.notes);
+    const summary = ShiftStats.monthSummary(viewDate, data.settings, data.overrides, combinedNotes());
     renderPay(summary);
     $('statsTitle').textContent = `${fmt(viewDate)} 통계`;
     $('statsPattern').textContent = (ShiftEngine.PATTERNS[data.settings.pattern] || ShiftEngine.PATTERNS.threeShift).name;
@@ -437,6 +449,7 @@
       populateCustomFields();
     }
     $('noteInput').value = data.notes[key] || '';
+    showGoogleNote(key);
     toggleCustomFields();
     $('overrideDialog').showModal();
   }
@@ -484,6 +497,7 @@
     };
     ShiftStorage.save(data);
     render();
+    calendarSync.changed();
   });
 
   $('overrideForm').addEventListener('submit', event => {
@@ -502,6 +516,7 @@
     else delete data.notes[key];
     ShiftStorage.save(data);
     render();
+    calendarSync.changed();
   });
 
   $('clearOverride').onclick = () => {
@@ -510,11 +525,13 @@
     ShiftStorage.save(data);
     $('overrideDialog').close();
     render();
+    calendarSync.changed();
   };
   $('exportButton').onclick = () => ShiftStorage.exportData(data);
   $('importInput').onchange = event => {
     if (!event.target.files[0]) return;
     ShiftStorage.importData(event.target.files[0], next => {
+      calendarSync.stop('백업을 복원했습니다. 새 근무표를 확인한 뒤 다시 연결해 주세요.');
       data = next;
       calendarMode = data.settings.calendarMode || 'month';
       populateSettings();
@@ -525,6 +542,11 @@
   };
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+  const calendarSync = ShiftCalendarUI.setup(() => data, notes => {
+    googleNotes = notes;
+    if (overrideDate && $('overrideDialog').open) showGoogleNote(ShiftEngine.key(overrideDate));
+    render();
+  });
   render();
   showView(currentView);
 })();
