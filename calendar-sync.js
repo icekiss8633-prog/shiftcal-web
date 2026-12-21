@@ -9,12 +9,14 @@
   const kst = instant => new Date(Date.parse(instant) + 9 * 3600000).toISOString().slice(0, 16);
   const isClientId = value => /^\d+(?:-[a-z0-9]+)?\.apps\.googleusercontent\.com$/i.test(value);
   const midnight = date => date + 'T00:00:00+09:00';
+  const monthOptions = [1, 2, 3, 6, 12];
 
   function plan(data, months, now = new Date()) {
     const today = window.ShiftEngine.fromKey(kst(now.toISOString()).slice(0, 10));
     const date = new Date(today.getFullYear(), today.getMonth(), 1);
     const first = key(date);
-    const until = key(new Date(today.getFullYear(), today.getMonth() + (months === 2 ? 2 : 1), 1));
+    const duration = monthOptions.includes(months) ? months : 1;
+    const until = key(new Date(today.getFullYear(), today.getMonth() + duration, 1));
     const events = [];
     const lines = [];
     while (key(date) < until) {
@@ -162,12 +164,14 @@
     const eventsPath = id => '/calendars/' + encodeURIComponent(id) + '/events';
     async function sync(ids, range, progress) {
       if (!ids.roster || !ids.notes || ids.roster === ids.notes) throw new Error('전용 캘린더를 다시 확인해 주세요.');
-      const query = { timeMin: midnight(range.first), timeMax: midnight(range.until), timeZone: zone };
+      const query = { timeMin: midnight(range.first), timeMax: midnight(range.until), timeZone: zone, maxResults: 500 };
       const notes = await list(eventsPath(ids.notes), {
         ...query, singleEvents: true, orderBy: 'startTime', fields: 'nextPageToken,items(start,summary,status)',
       });
       const path = eventsPath(ids.roster);
-      const roster = await list(path, query);
+      const roster = await list(path, {
+        ...query, fields: 'nextPageToken,items(id,etag,summary,start,end,transparency,extendedProperties/private,attendees/responseStatus,recurrence)',
+      });
       const changes = changedEvents(roster, range);
       for (const [index, { event, etag }] of changes.entries()) {
         progress(index + 1, changes.length);
@@ -180,5 +184,5 @@
     return { discover, ensureCalendars, sync };
   }
 
-  window.ShiftCalendar = { scopes, isClientId, plan, readNotes, changedEvents, client };
+  window.ShiftCalendar = { scopes, monthOptions, isClientId, plan, readNotes, changedEvents, client };
 })();

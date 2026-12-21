@@ -155,8 +155,10 @@
       <section id="syncConfirm" hidden>
         <strong id="syncAccount"></strong>
         <label>자동 동기화 기간
-          <select id="syncMonths"><option value="1">이번 달만</option><option value="2">이번 달과 다음 달</option></select>
+          <select id="syncMonths" aria-describedby="syncPeriod"></select>
         </label>
+        <p id="syncPeriod" aria-live="polite"></p>
+        <p id="syncFirstRun" hidden>처음에는 시간이 걸릴 수 있습니다. 완료될 때까지 앱을 열어 두세요.</p>
         <label>보낼 근무표 · 한국 시간<textarea id="syncPreview" readonly rows="5"></textarea></label>
         <p>처음에는 전용 캘린더 두 개를 만듭니다. 매월 대상 기간이 이동하며, 이전에 전송한 일정은 Google에 남습니다. 근무표 원본이 있는 기기 한 곳에서만 연결하세요.</p>
         <p>기관에서 외부 공유를 허용한 일정인지 확인하세요. 같은 Google 계정을 쓰는 에이전트의 권한은 별도로 제한되지 않습니다.</p>

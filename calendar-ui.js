@@ -19,7 +19,12 @@
     } catch { /* Local-only use remains available. */ }
     if (api.isClientId(saved.clientId)) $('syncClient').value = saved.clientId;
     $('syncOrigin').textContent = location.origin;
-    $('syncMonths').value = saved.months === 2 ? '2' : '1';
+    for (const months of api.monthOptions) {
+      const label = months === 1 ? '이번 달만' : months === 2 ? '이번 달과 다음 달' : '이번 달부터 ' + months + '개월';
+      $('syncMonths').append(new Option(label, String(months)));
+    }
+    // Offer the annual range on the first preview after upgrading. Never sync it before confirmation.
+    $('syncMonths').value = String(api.monthOptions.includes(saved.confirmedMonths) ? saved.confirmedMonths : 12);
     if (saved.connected && saved.notes && typeof saved.notes === 'object') {
       updateNotes(Object.fromEntries(Object.entries(saved.notes).filter(([day, text]) =>
         /^\d{4}-\d{2}-\d{2}$/.test(day) && typeof text === 'string')));
@@ -44,7 +49,7 @@
       $('syncStop').hidden = !controller && !saved.connected;
       $('syncConnect').disabled = Boolean(controller) || Boolean(script && !window.google?.accounts?.oauth2);
       $('syncClient').disabled = Boolean(controller);
-      $('syncMonths').disabled = active || running;
+      $('syncMonths').disabled = running;
       $('syncStart').disabled = running;
       $('syncConnect').textContent = window.google?.accounts?.oauth2 ? 'Google 계정 선택' : 'Google 연결 준비';
       $('syncStart').textContent = active ? '지금 동기화' : '이 근무표로 동기화 시작';
@@ -72,6 +77,9 @@
 
     function refreshPreview() {
       preview = api.plan(getData(), Number($('syncMonths').value));
+      const last = preview.events.at(-1).extendedProperties.private.shiftcalDay;
+      $('syncPeriod').textContent = preview.first + ' ~ ' + last + ' · 총 ' + preview.events.length + '일';
+      $('syncFirstRun').hidden = active || preview.events.length < 90;
       $('syncPreview').value = preview.preview;
     }
 
@@ -170,7 +178,7 @@
         if (!active) {
           const clientId = $('syncClient').value.trim();
           if (saved.account !== profile.account || saved.clientId !== clientId) updateNotes({});
-          remember({ connected: true, clientId, months, account: profile.account,
+          remember({ connected: true, clientId, confirmedMonths: months, account: profile.account,
             notes: saved.account === profile.account && saved.clientId === clientId ? saved.notes : {} });
           await connection.ensureCalendars(profile);
           if (signal.aborted) return;
@@ -181,6 +189,7 @@
         });
         if (signal.aborted) return;
         remember({ ...saved, notes });
+        $('syncFirstRun').hidden = true;
         updateNotes(notes);
         const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
         message('동기화 완료 · ' + time);
@@ -214,7 +223,12 @@
     $('closeSync').onclick = () => $('syncDialog').close();
     $('syncConnect').onclick = authorize;
     $('syncStart').onclick = () => sync(true);
-    $('syncMonths').onchange = refreshPreview;
+    $('syncMonths').onchange = () => {
+      active = false;
+      refreshPreview();
+      controls();
+      message('기간을 확인한 뒤 동기화를 시작해 주세요.');
+    };
     $('syncStop').onclick = () => stop();
     $('syncClient').oninput = controls;
     window.addEventListener('online', () => sync());

@@ -13,6 +13,23 @@ const plan = api.plan(data, 1, now);
 assert.equal(plan.first, '2026-12-01');
 assert.equal(plan.until, '2027-01-01');
 assert.equal(api.plan(data, 2, now).until, '2027-02-01');
+const annual = api.plan(data, 12, now);
+assert.equal(annual.first, '2026-12-01');
+assert.equal(annual.until, '2027-12-01');
+assert.equal(annual.events.length, 365);
+assert.equal(annual.events.at(-1).extendedProperties.private.shiftcalDay, '2027-11-30');
+assert.equal(api.plan(data, 3, now).until, '2027-03-01');
+assert.equal(api.plan(data, 6, now).until, '2027-06-01');
+assert.equal(api.plan(data, 12, new Date('2027-02-28T15:00:00Z')).events.length, 366);
+const nextMonth = api.plan(data, 12, new Date('2026-12-31T15:00:00Z'));
+assert.equal(nextMonth.first, '2027-01-01');
+assert.equal(nextMonth.until, '2028-01-01');
+assert.equal(api.changedEvents(annual.events.map(e => ({ ...e, etag: 'v1' })), nextMonth).length, 31);
+assert.equal(api.plan(data, 13, now).events.length, 31);
+assert.equal(api.readNotes([
+  { start: { date: '2027-11-30' }, summary: '마지막 날' },
+  { start: { date: '2027-12-01' }, summary: '범위 밖' },
+], annual)['2027-11-30'], '마지막 날');
 assert.equal(plan.events.length, 31);
 assert.equal(plan.events.at(-1).start.dateTime, '2026-12-31T09:00:00+09:00');
 assert.equal(plan.events.at(-1).end.dateTime, '2027-01-01T02:00:00+09:00');
@@ -68,7 +85,10 @@ async function integration() {
       return answer({ items: [{ start: { date: plan.first }, summary: '공유 일정' }] });
     }
     assert.ok(pathname.includes('/cal1/events'));
-    if (init.method === 'GET') return answer({ items: events });
+    if (init.method === 'GET') {
+      if (searchParams.has('pageToken')) return answer({ items: events.slice(250) });
+      return answer({ items: events.slice(0, 250), nextPageToken: events.length > 250 ? 'more' : undefined });
+    }
     const event = { ...JSON.parse(init.body), etag: 'v1' };
     if (init.method === 'POST') events.push(event);
     else {
@@ -93,6 +113,17 @@ async function integration() {
   events[0].summary = '변경된 근무';
   await sync();
   assert.equal(writes.length, 34);
+  assert.equal(writes.at(-1).init.method, 'PUT');
+  const progress = [];
+  await client.sync(profile.ids, annual, count => progress.push(count));
+  assert.equal(progress.length, 365 - 31);
+  assert.equal(events.length, 365);
+  const beforeRetry = writes.length;
+  await client.sync(profile.ids, annual, () => assert.fail('Unchanged days should not be uploaded again'));
+  assert.equal(writes.length, beforeRetry);
+  events[354].summary = '수정된 근무';
+  await client.sync(profile.ids, annual, () => {});
+  assert.equal(writes.length, beforeRetry + 1);
   assert.equal(writes.at(-1).init.method, 'PUT');
   calendars.push({ id: 'other', summary: 'ShiftCal 메모', accessRole: 'owner' });
   await assert.rejects(client.discover(), /겹치거나/);
