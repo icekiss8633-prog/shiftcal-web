@@ -25,6 +25,7 @@ function loadStorage(initial = null, DateImpl = Date) {
     alert: message => alerts.push(message),
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync('shift-engine.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('stats-engine.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('storage.js', 'utf8'), context);
   return { api: context.window.ShiftStorage, store, alerts };
@@ -105,4 +106,45 @@ let imported = false;
 invalid.api.importData({ contents: JSON.stringify({ settings: { pattern: 'not-a-pattern' } }) }, () => { imported = true; });
 assert.strictEqual(imported, false);
 assert.strictEqual(invalid.alerts.length, 1);
+const initial = { ...updated, app: 'ShiftCal Web', version: 1, exportedAt: '2026-12-20T10:00:00Z' };
+const sample = loadStorage(initial);
+const open = sample.api.load();
+assert.equal(sample.store.size, 1, 'no migration writes at startup');
+assert.equal(open.notes['2026-07-29'], '인수인계 확인');
+const preview = value => {
+  let result;
+  sample.api.importData({ contents: JSON.stringify(value) }, next => { result = next; });
+  return result;
+};
+assert.equal(preview({ settings: { pattern: 'threeShift' } }), undefined);
+assert.equal(preview({ ...initial, version: 20 }), undefined);
+assert.equal(preview({ ...initial, notes: { x: 42 } }), undefined);
+assert.equal(preview({ ...initial, notes: undefined }), undefined);
+assert.equal(preview({ ...initial, settings: { ...initial.settings, shiftTimeOverrides: {
+  fiveDutyFiveOff: { '당직': { startHour: 49, startMinute: 0, endHour: 2, endMinute: 0 } },
+} } }), undefined);
+assert.equal(preview({ ...initial, settings: { ...initial.settings, anchorIndex: 300 } }), undefined);
+const backup = preview({ ...initial, notes: { '2026-07-01': '이전 기록' } });
+assert.equal(backup.notes['2026-07-01'], '이전 기록');
+assert.deepEqual(sample.api.load(), open, 'preview must not write');
+sample.api.saveIfUnchanged(open, backup, 'restore');
+assert.deepEqual(sample.api.snapshot('restore').data, open);
+const edited = { ...backup, pinned: { '2026-07-01': true } };
+sample.api.saveIfUnchanged(backup, edited);
+assert.equal(sample.api.load().pinned['2026-07-01'], true);
+assert.deepEqual(sample.api.snapshot('previous').data, backup);
+assert.deepEqual(sample.api.snapshot('restore').data, open);
+assert.throws(() => sample.api.saveIfUnchanged(open, backup), /새로고침/);
+sample.store.set('shiftcal-web-v1', '{');
+assert.throws(() => sample.api.saveIfUnchanged(edited, backup));
+assert.equal(sample.store.get('shiftcal-web-v1'), '{');
+const full = loadStorage(initial);
+const original = full.store.get('shiftcal-web-v1');
+full.store.set = () => { throw new Error('quota'); };
+assert.throws(() => full.api.saveIfUnchanged(full.api.load(), backup, 'restore'), /저장/);
+assert.equal(full.store.get('shiftcal-web-v1'), original);
+const empty = loadStorage();
+const first = empty.api.load();
+empty.api.saveIfUnchanged(first, { ...first, overrides: { '2026-12-20': 1 } }, 'batch');
+assert.deepEqual(empty.api.snapshot('batch').data, first);
 console.log('storage memo contract: PASS');

@@ -92,9 +92,13 @@ async function integration() {
     const event = { ...JSON.parse(init.body), etag: 'v1' };
     if (init.method === 'POST') events.push(event);
     else {
-      assert.equal(init.method, 'PUT');
+      assert.equal(init.method, 'PATCH');
       assert.equal(init.headers['If-Match'], 'v1');
-      events[events.findIndex(old => old.id === event.id)] = event;
+      const original = events.find(old => old.id === pathname.split('/').at(-1));
+      for (const key of Object.keys(JSON.parse(init.body))) {
+        assert.ok(['summary', 'start', 'end', 'transparency'].includes(key));
+      }
+      Object.assign(original, event);
     }
     return answer(event);
   };
@@ -111,9 +115,14 @@ async function integration() {
   await sync();
   assert.equal(writes.length, 33);
   events[0].summary = '변경된 근무';
+  Object.assign(events[0], { location: '테스트', description: '설명', reminders: { useDefault: true } });
   await sync();
   assert.equal(writes.length, 34);
-  assert.equal(writes.at(-1).init.method, 'PUT');
+  assert.equal(writes.at(-1).init.method, 'PATCH');
+  assert.deepEqual(JSON.parse(writes.at(-1).init.body), { summary: plan.events[0].summary });
+  assert.equal(events[0].location, '테스트');
+  assert.equal(events[0].description, '설명');
+  assert.equal(events[0].reminders.useDefault, true);
   const progress = [];
   await client.sync(profile.ids, annual, count => progress.push(count));
   assert.equal(progress.length, 365 - 31);
@@ -124,11 +133,77 @@ async function integration() {
   events[354].summary = '수정된 근무';
   await client.sync(profile.ids, annual, () => {});
   assert.equal(writes.length, beforeRetry + 1);
-  assert.equal(writes.at(-1).init.method, 'PUT');
+  assert.equal(writes.at(-1).init.method, 'PATCH');
+  const off = events.at(-1).start.date ? events.at(-1) : events.find(item => item.start.date);
+  const duty = events.find(item => item.start.dateTime);
+  const converted = { ...annual, events: [
+    { ...off, start: duty.start, end: duty.end },
+    { ...duty, start: off.start, end: off.end },
+  ] };
+  await client.sync(profile.ids, converted, () => {});
+  const toTimed = JSON.parse(writes.at(-2).init.body);
+  const toDay = JSON.parse(writes.at(-1).init.body);
+  assert.equal(toTimed.start.date, null);
+  assert.equal(toTimed.end.date, null);
+  assert.equal(toDay.start.dateTime, null);
+  assert.equal(toDay.end.timeZone, null);
   calendars.push({ id: 'other', summary: 'ShiftCal 메모', accessRole: 'owner' });
   await assert.rejects(client.discover(), /겹치거나/);
   const unauthorized = api.client('mock', null, async () => answer({}, 401));
   await assert.rejects(unauthorized.discover(), /만료/);
   console.log('Google Calendar sync contract: PASS');
 }
-integration().catch(error => { console.error(error); process.exitCode = 1; });
+async function conflicts() {
+  const ids = { roster: 'roster', notes: 'notes' };
+  const range = { ...plan, events: plan.events.slice(0, 5) };
+  const answer = (items, status = 200) => ({ ok: status === 200, status, json: async () => ({ items }) });
+  const calls = [];
+  const roster = remote.slice(0, 5).map(e => ({ ...e, summary: '변경됨' }));
+  roster[0].attendees = [{}];
+  roster.splice(2, 1);
+  let fail = true;
+  let delivered = null;
+  let failed = [];
+  let pending = [];
+  const transport = async (url, init) => {
+    if (url.includes('/notes/')) return answer([{ start: { date: plan.first }, summary: '새 메모' }]);
+    if (init.method === 'GET') return answer(roster);
+    assert.equal(delivered[plan.first], '새 메모', 'show notes before any roster write');
+    const id = init.method === 'POST' ? JSON.parse(init.body).id : new URL(url).pathname.split('/').at(-1);
+    calls.push(id);
+    if (fail && id === remote[1].id) return answer([], 412);
+    if (fail && id === remote[2].id) return answer([], 409);
+    return answer([]);
+  };
+  const hooks = {
+    onNotes: notes => { delivered = notes; },
+    onPending: days => { pending = [...days]; },
+    onFailed: days => { failed = [...days]; },
+  };
+  const client = api.client('mock', null, transport);
+  await client.sync(ids, range, () => {}, hooks);
+  assert.deepEqual(calls, Array.from(range.events.slice(1), e => e.id));
+  assert.deepEqual(failed, ['2026-12-01', '2026-12-02', '2026-12-03']);
+  assert.deepEqual(pending, failed);
+  calls.length = 0;
+  fail = false;
+  await client.sync(ids, range, () => {}, { ...hooks, onlyDays: failed });
+  assert.deepEqual(calls, [remote[1].id, remote[2].id]);
+  assert.deepEqual(failed, ['2026-12-01']);
+  calls.length = 0;
+  const stale = api.client('mock', null, transport, () => false);
+  await assert.rejects(stale.sync(ids, range, () => {}, hooks), /새로고침/);
+  assert.equal(calls.length, 0);
+  const badNotes = api.client('mock', null, (url, init) =>
+    url.includes('/notes/') ? answer([], 403) : transport(url, init));
+  let notesError;
+  await badNotes.sync(ids, range, () => {}, { ...hooks, onNoteError: error => { notesError = error; } });
+  assert.equal(notesError.status, 403);
+  assert.equal(calls.length, 4);
+  delivered = null;
+  const badRoster = api.client('mock', null, (url, init) =>
+    url.includes('/roster/') ? answer([], 403) : transport(url, init));
+  await assert.rejects(badRoster.sync(ids, range, () => {}, hooks), /권한/);
+  assert.equal(delivered[plan.first], '새 메모');
+}
+integration().then(conflicts).catch(error => { console.error(error); process.exitCode = 1; });

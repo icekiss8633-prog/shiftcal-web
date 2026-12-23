@@ -1,0 +1,100 @@
+#ledgerNav, #ledgerPanel, #ledgerAnnual {
+  --ledger-line: #dbe5f0;
+  --ledger-text: #385572;
+  --ledger-accent: #1e5387;
+  --ledger-input: #fff;
+  --ledger-border: #abbfd5;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme=dark] :is(#ledgerNav, #ledgerPanel, #ledgerAnnual) {
+  --ledger-line: #334960;
+  --ledger-text: #bdcfe2;
+  --ledger-accent: #aad2ff;
+  --ledger-input: #162536;
+  --ledger-border: #63809f;
+}
+#ledgerNav {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+#ledgerNav button, .ledger-actions button {
+  min-height: 44px;
+  padding: 9px 5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#ledgerClose:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--ledger-border);
+}
+#ledgerClose:disabled { color: var(--ledger-text); cursor: default; }
+#ledgerPanel { margin-bottom: 12px; }
+#ledgerPanel details { padding-block: 0; }
+#ledgerPanel summary {
+  padding: 14px 0;
+  line-height: 1.45;
+  font-weight: 750;
+  cursor: pointer;
+}
+#actualDifference { float: right; color: var(--ledger-accent); }
+#ledgerAnnual { display: grid; gap: 12px; margin-top: 12px; }
+#ledgerAnnual h3 { font-size: 15px; }
+#leaveBalance { color: var(--ledger-accent); font-size: 17px; }
+#ledgerAnnual p, #ledgerPanel p {
+  margin: 6px 0 10px;
+  word-break: keep-all;
+  line-height: 1.55;
+  font-size: 12px;
+  color: var(--ledger-text);
+}
+#ledgerPanel p { margin-top: 0; }
+#ledgerAnnual .breakdown-row { gap: 6px; }
+#ledgerAnnual .breakdown-row strong { text-align: right; }
+.ledger-line {
+  display: grid;
+  grid-template-columns: 48px 1fr minmax(90px, 1.4fr) 1fr;
+  gap: 4px;
+  padding: 8px 0;
+  align-items: center;
+  border-top: 1px solid var(--ledger-line);
+  text-align: right;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ledger-line:first-child { border: 0; color: var(--ledger-text); }
+.ledger-line > :first-child { text-align: left; }
+.ledger-line label small { display: block; margin-top: 2px; color: var(--ledger-text); font-size: 11px; }
+.ledger-line strong { color: var(--ledger-accent); }
+.ledger-line input, #leaveBudget {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--ledger-border);
+  border-radius: 9px;
+  color: inherit;
+  background: var(--ledger-input);
+  font-size: 16px;
+  text-align: right;
+  padding: 6px;
+}
+.ledger-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.ledger-actions button { min-width: 68px; padding-inline: 14px; }
+#actualForm .ledger-actions { margin: 6px 0 14px; }
+#leaveForm label { white-space: nowrap; }
+#leaveBudget { flex: auto; }
+#actualStatus, #leaveStatus { color: var(--ledger-accent); font-size: 12px; }
+#leaveStatus:not(:empty) { display: block; margin-top: 6px; }
+@media (max-width: 410px) {
+  #ledgerPanel .breakdown-card { padding-inline: 10px; }
+  .ledger-line { grid-template-columns: 42px 1fr minmax(84px, 1.45fr) 1.12fr; gap: 3px; }
+}
+@media (max-width: 350px) {
+  .ledger-line { font-size: 11px; }
+}

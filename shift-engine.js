@@ -24,6 +24,8 @@
     const patternKey = PATTERNS[settings.pattern] ? settings.pattern : 'threeShift';
     const pattern = PATTERNS[patternKey];
     const dateKey = key(date);
+    const frozen = settings.closedMonths?.[dateKey.slice(0, 7)]?.shifts?.[dateKey];
+    if (frozen) return { ...frozen };
     if (overrides[dateKey] !== undefined) {
       const override = overrides[dateKey];
       if (typeof override === 'object' && override !== null) return { id: `custom-${dateKey}`, ...override };

@@ -124,7 +124,7 @@
     const month = monthDate.getMonth();
     const totalDays = new Date(year, month + 1, 0).getDate();
     const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
-    const shiftCounts = {};
+    const shiftCounts = Object.create(null);
     const breakMinutes = Math.max(0, Math.min(1440, Number(settings.allowanceBreakMinutes) || 0));
     let offDays = 0;
     let nightDays = 0;

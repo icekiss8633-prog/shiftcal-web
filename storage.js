@@ -1,5 +1,7 @@
 (() => {
   const STORAGE_KEY = 'shiftcal-web-v1';
+  const slotKey = kind => 'shiftcal-history-' + kind;
+  const exportedKey = 'shiftcal-last-export';
   const PATTERN_KEYS = new Set([
     'fiveDutyFiveOff', 'threeShift', 'fourTeam', 'fourTeamThreeShift', 'alternateDay',
     'twoTwo', 'pitman', 'twentyFourFortyEight', 'fiveTwo',
@@ -22,6 +24,7 @@
     overrides: {},
     notes: {},
     customShifts: [],
+    pinned: {},
   });
 
   function normalizeShift(value) {
@@ -65,7 +68,7 @@
       const normalizedRanges = {};
       Object.entries(ranges).slice(0, 20).forEach(([name, range]) => {
         const normalized = normalizeTimeRange(range);
-        if (normalized && name.trim()) normalizedRanges[name.trim().slice(0, 20)] = normalized;
+        if (normalized && name.trim() && name.trim() !== '__proto__') normalizedRanges[name.trim().slice(0, 20)] = normalized;
       });
       if (Object.keys(normalizedRanges).length) result[patternKey] = normalizedRanges;
     });
@@ -79,6 +82,8 @@
     const anchorIndex = Number(rawSettings.anchorIndex);
     const allowanceBreakMinutes = Number(rawSettings.allowanceBreakMinutes);
     const settings = {
+      ...(window.ShiftLedger?.normalize(rawSettings, normalizeShift) || {}),
+      theme: ['dark', 'light'].includes(rawSettings.theme) ? rawSettings.theme : 'auto',
       pattern: PATTERN_KEYS.has(rawSettings.pattern) ? rawSettings.pattern : base.settings.pattern,
       anchorDate: isDateKey(rawSettings.anchorDate) ? rawSettings.anchorDate : base.settings.anchorDate,
       anchorIndex: Number.isInteger(anchorIndex) && anchorIndex >= 0 ? anchorIndex : base.settings.anchorIndex,
@@ -113,23 +118,59 @@
         custom: true,
       }))
       : [];
-    return { settings, overrides, notes, customShifts };
+    const pinned = {};
+    if (isObject(source.pinned)) {
+      for (const [key, pin] of Object.entries(source.pinned)) {
+        if (isDateKey(key) && pin === true) pinned[key] = true;
+      }
+    }
+    return { settings, overrides, notes, customShifts, pinned };
   }
 
-  function isBackup(data) {
-    return isObject(data)
-      && isObject(data.settings)
-      && PATTERN_KEYS.has(data.settings.pattern)
-      && (data.overrides === undefined || isObject(data.overrides))
-      && (data.notes === undefined || isObject(data.notes))
-      && (data.customShifts === undefined || Array.isArray(data.customShifts));
+  function validate(data) {
+    const settings = data?.settings;
+    if (!isObject(settings) || !PATTERN_KEYS.has(settings.pattern) || !isDateKey(settings.anchorDate)
+      || !Number.isInteger(settings.anchorIndex) || settings.anchorIndex < 0 || !isObject(data.overrides)
+      || (data.notes !== undefined && !isObject(data.notes))
+      || (data.customShifts !== undefined && !Array.isArray(data.customShifts))
+      || (data.pinned !== undefined && !isObject(data.pinned))) throw new Error('invalid structure');
+    const next = normalize(data);
+    if (Object.keys(next.overrides).length !== Object.keys(data.overrides).length
+      || Object.keys(next.notes).length !== Object.keys(data.notes || {}).length
+      || Object.keys(next.pinned).length !== Object.keys(data.pinned || {}).length
+      || next.customShifts.length !== (data.customShifts || []).length
+      || Object.entries(next.notes).some(([key, note]) => note !== data.notes[key])) throw new Error('invalid records');
+    return next;
+  }
+
+  function parseBackup(parsed) {
+    // The first v1 export predated both notes and the custom shift catalog.
+    if (parsed?.app !== 'ShiftCal Web' || ![1, 2].includes(parsed.version)
+      || !Number.isFinite(Date.parse(parsed.exportedAt))
+      || (parsed.notes === undefined && parsed.customShifts !== undefined)
+      || (parsed.version === 2 && (!parsed.notes || !parsed.customShifts || !parsed.pinned
+        || !parsed.settings?.closedMonths || !parsed.settings.actuals || !parsed.settings.leaveBudgets))) {
+      throw new Error('invalid backup');
+    }
+    const checked = validate(parsed);
+    const { pattern, anchorIndex, shiftTimeOverrides, policeRank } = parsed.settings;
+    if (anchorIndex >= window.ShiftEngine.PATTERNS[pattern].types.length
+      || (policeRank && checked.settings.policeRank !== policeRank)
+      || (shiftTimeOverrides !== undefined && !isObject(shiftTimeOverrides))) throw new Error('invalid settings');
+    for (const [key, group] of Object.entries(shiftTimeOverrides || {})) {
+      if (!PATTERN_KEYS.has(key) || !isObject(group)
+        || Object.keys(group).some(name => !Object.hasOwn(checked.settings.shiftTimeOverrides[key] || {}, name))) {
+        throw new Error('invalid shift times');
+      }
+    }
+    return checked;
   }
 
   function load() {
     try {
       return normalize(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'));
     } catch {
-      return defaults();
+      return normalize({});
     }
   }
 
@@ -137,49 +178,77 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(normalize(data)));
   }
 
-  function saveIfUnchanged(previous, next) {
-    let current;
+  function isCurrent(previous) {
     try {
-      current = normalize(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'));
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const current = raw === null ? normalize({}) : validate(JSON.parse(raw));
+      return JSON.stringify(current) === JSON.stringify(normalize(previous));
     } catch {
-      throw new Error('저장된 데이터를 읽지 못했습니다. 메모는 추가되지 않았습니다.');
-    }
-    if (JSON.stringify(current) !== JSON.stringify(normalize(previous))) {
-      throw new Error('다른 화면에서 일정이 바뀌었습니다. 새로고침 후 메모를 다시 붙여넣어 주세요.');
-    }
-    try {
-      save(next);
-    } catch {
-      throw new Error('메모를 저장하지 못했습니다. 브라우저의 저장 공간을 확인해 주세요.');
+      return false;
     }
   }
 
+  function snapshot(kind) {
+    try {
+      const entry = JSON.parse(localStorage.getItem(slotKey(kind)));
+      if (entry && Number.isFinite(entry.at)) return { at: entry.at, data: validate(entry.data) };
+    } catch { /* Never offer an unreadable snapshot for restoration. */ }
+    return null;
+  }
+
+  function saveIfUnchanged(previous, next, kind = 'previous') {
+    if (!isCurrent(previous)) {
+      throw new Error('다른 화면에서 일정이 바뀌었거나 저장된 데이터를 읽지 못했습니다. 새로고침 후 확인해 주세요.');
+    }
+    const checked = validate(next);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (kind !== 'preference') {
+        const record = JSON.stringify({ at: Date.now(), data: raw === null ? previous : JSON.parse(raw) });
+        localStorage.setItem(slotKey(kind), record);
+      }
+      if (raw !== localStorage.getItem(STORAGE_KEY)) throw new Error('stale');
+      save(checked);
+      return checked;
+    } catch {
+      throw new Error('저장하지 못했습니다. 다른 탭의 변경 사항과 브라우저 저장 공간을 확인해 주세요.');
+    }
+  }
+
+  function lastExport() {
+    try { return Number(localStorage.getItem(exportedKey)) || 0; } catch { return 0; }
+  }
+
   function exportData(data) {
-    const blob = new Blob([JSON.stringify({ ...normalize(data), exportedAt: new Date().toISOString(), app: 'ShiftCal Web', version: 1 }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ ...normalize(data), exportedAt: new Date().toISOString(), app: 'ShiftCal Web', version: 2 }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = `ShiftCal-backup-${dateKey(new Date())}.json`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try { localStorage.setItem(exportedKey, String(Date.now())); } catch { /* The download is independent. */ }
   }
 
   function importData(file, done) {
+    if (file.size > 16 * 1024 * 1024) {
+      alert('백업 파일이 너무 큽니다. 16MB 이하의 ShiftCal 백업을 선택해 주세요.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
+      let data;
       try {
-        const parsed = JSON.parse(reader.result);
-        if (!isBackup(parsed)) throw new Error('invalid backup');
-        const data = normalize(parsed);
-        save(data);
-        done(data);
+        data = parseBackup(JSON.parse(reader.result));
       } catch {
         alert('백업 파일을 불러오지 못했습니다. ShiftCal에서 내보낸 JSON 파일인지 확인해 주세요.');
+        return;
       }
+      done(data);
     };
     reader.onerror = () => alert('파일을 읽지 못했습니다. 다시 선택해 주세요.');
     reader.readAsText(file);
   }
 
-  window.ShiftStorage = { load, save, saveIfUnchanged, exportData, importData };
+  window.ShiftStorage = { load, save, saveIfUnchanged, isCurrent, snapshot, lastExport, exportData, importData, key: STORAGE_KEY };
 })();

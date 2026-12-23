@@ -12,4 +12,6 @@ assert.strictEqual(result.name, '교육');
 assert.strictEqual(result.startHour, 9);
 assert.strictEqual(result.isOff, false);
 assert.strictEqual(E.shiftFor(new Date(2026, 7, 2), settings, { '2026-08-01': custom }).name, '야간');
+const frozen = { ...settings, closedMonths: { '2026-08': { shifts: { '2026-08-01': custom } } } };
+assert.equal(E.shiftFor(new Date(2026, 7, 1), frozen, { '2026-08-01': 1 }).name, '교육');
 console.log('custom shift contract: PASS');

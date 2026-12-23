@@ -1,6 +1,7 @@
 name: ShiftCal Web CI
 
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -29,6 +30,8 @@ jobs:
           node --check calendar-sync.js
           node --check calendar-ui.js
           node --check storage.js
+          node --check ledger.js
+          node --check edits.js
           node --check shift-engine.js
           node --check stats-engine.js
           node --check holiday-engine.js
@@ -37,6 +40,9 @@ jobs:
       - name: Contract tests
         run: |
           node tests/storage.test.js
+          node tests/ledger.test.js
+          node tests/edits.test.js
+          node tests/calendar-ui.test.js
           node tests/calendar-sync.test.js
           node tests/custom-shift.test.js
           node tests/custom-shift-catalog.test.js

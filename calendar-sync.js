@@ -63,32 +63,50 @@
     return notes;
   }
 
-  function changedEvents(items, range) {
+  // PATCH only the fields owned by ShiftCal. A change of event type must
+  // explicitly remove the old date or dateTime on both boundaries.
+  function changedEvents(items, range, conflicts) {
     const existing = new Map(items.map(item => [item.id, item]));
     const sameTime = (a, b) => b.date ? a.date === b.date : Date.parse(a.dateTime) === Date.parse(b.dateTime);
+    const boundary = (old, next) => {
+      if (Boolean(old.date) === Boolean(next.date)) return next;
+      return next.date ? { ...next, dateTime: null, timeZone: null } : { ...next, date: null };
+    };
     const changes = [];
     for (const event of range.events) {
       const old = existing.get(event.id);
       if (old) {
         if (old.extendedProperties?.private?.shiftcalDay !== event.extendedProperties.private.shiftcalDay ||
-            old.attendees?.length || old.recurrence || !old.etag) {
+            old.attendees?.length || old.recurrence || old.recurringEventId || !old.etag || !old.start || !old.end) {
+          if (conflicts) {
+            conflicts.push(event.extendedProperties.private.shiftcalDay);
+            continue;
+          }
           throw new Error('다른 일정과 충돌해 중단했습니다. Google에서 전용 근무 캘린더를 확인해 주세요.');
         }
-        if (old.summary === event.summary && sameTime(old.start, event.start) && sameTime(old.end, event.end) &&
-            (old.transparency || 'opaque') === event.transparency) continue;
+        const patch = {};
+        if (old.summary !== event.summary) patch.summary = event.summary;
+        if (!sameTime(old.start, event.start) || !sameTime(old.end, event.end)) {
+          patch.start = boundary(old.start, event.start);
+          patch.end = boundary(old.end, event.end);
+        }
+        if ((old.transparency || 'opaque') !== event.transparency) patch.transparency = event.transparency;
+        if (Object.keys(patch).length) changes.push({ event, etag: old.etag, patch });
+      } else {
+        changes.push({ event });
       }
-      changes.push({ event, etag: old?.etag });
     }
     return changes;
   }
 
-  function client(token, signal, transport = fetch) {
+  function client(token, signal, transport = fetch, isCurrent = () => true) {
     async function request(path, query = {}, method = 'GET', body, etag) {
       const headers = { Authorization: 'Bearer ' + token };
       if (body) headers['Content-Type'] = 'application/json';
       if (etag) headers['If-Match'] = etag;
       const url = root + path + '?' + new URLSearchParams(query);
       for (let retry = 0; ; retry++) {
+        if (method !== 'GET' && !isCurrent()) throw new Error('다른 화면에서 근무표가 바뀌었습니다. 새로고침해 주세요.');
         const response = await transport(url, {
           method, headers, signal, body: JSON.stringify(body), cache: 'no-store', redirect: 'error',
         });
@@ -162,23 +180,44 @@
     }
 
     const eventsPath = id => '/calendars/' + encodeURIComponent(id) + '/events';
-    async function sync(ids, range, progress) {
+    async function sync(ids, range, progress, hooks = {}) {
       if (!ids.roster || !ids.notes || ids.roster === ids.notes) throw new Error('전용 캘린더를 다시 확인해 주세요.');
       const query = { timeMin: midnight(range.first), timeMax: midnight(range.until), timeZone: zone, maxResults: 500 };
-      const notes = await list(eventsPath(ids.notes), {
-        ...query, singleEvents: true, orderBy: 'startTime', fields: 'nextPageToken,items(start,summary,status)',
-      });
+      let notes;
+      try {
+        const items = await list(eventsPath(ids.notes), {
+          ...query, singleEvents: true, orderBy: 'startTime', fields: 'nextPageToken,items(start,summary,status)',
+        });
+        notes = readNotes(items, range);
+      } catch (error) {
+        if (signal?.aborted || error.status === 401 || !hooks.onNoteError) throw error;
+        hooks.onNoteError(error);
+      }
+      if (notes) hooks.onNotes?.(notes);
       const path = eventsPath(ids.roster);
       const roster = await list(path, {
-        ...query, fields: 'nextPageToken,items(id,etag,summary,start,end,transparency,extendedProperties/private,attendees/responseStatus,recurrence)',
+        ...query, fields: 'nextPageToken,items(id,etag,summary,start,end,transparency,extendedProperties/private,attendees/responseStatus,recurrence,recurringEventId)',
       });
-      const changes = changedEvents(roster, range);
-      for (const [index, { event, etag }] of changes.entries()) {
+      const day = event => event.extendedProperties.private.shiftcalDay;
+      const selected = hooks.onlyDays ? range.events.filter(event => hooks.onlyDays.includes(day(event))) : range.events;
+      const failed = [];
+      const changes = changedEvents(roster, { events: selected }, failed);
+      const remaining = new Set([...failed, ...changes.map(change => day(change.event))]);
+      hooks.onPending?.(remaining);
+      for (const [index, { event, etag, patch }] of changes.entries()) {
         progress(index + 1, changes.length);
-        if (etag) await request(path + '/' + event.id, {}, 'PUT', event, etag);
-        else await request(path, {}, 'POST', event);
+        try {
+          if (etag) await request(path + '/' + event.id, {}, 'PATCH', patch, etag);
+          else await request(path, {}, 'POST', event);
+          remaining.delete(day(event));
+          hooks.onPending?.(remaining);
+        } catch (error) {
+          if (![400, 409, 410, 412].includes(error.status)) throw error;
+          failed.push(day(event));
+        }
       }
-      return readNotes(notes, range);
+      hooks.onFailed?.(failed.sort());
+      return notes;
     }
 
     return { discover, ensureCalendars, sync };

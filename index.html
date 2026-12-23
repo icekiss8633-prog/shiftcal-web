@@ -10,6 +10,7 @@
   <link rel="icon" href="icons/shiftcal.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/shiftcal-180.png">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="ledger.css">
   <style>
     .allowance-card { margin-bottom: 14px; background: #f8fbff; }
     .allowance-card .stats-cards { margin: 0; }
@@ -32,7 +33,7 @@
 <body>
   <main class="app-shell">
     <section id="calendarView" class="app-view">
-      <button class="today-card" id="todayCard" type="button" aria-label="오늘 일정 열기"></button>
+      <button class="today-card" id="todayCard" type="button"></button>
       <section class="toolbar" aria-label="달력 탐색">
         <button id="previousMonth" class="nav-button" aria-label="이전 기간">‹</button>
         <h2 id="monthTitle"></h2>
@@ -59,11 +60,16 @@
         <button type="button" class="primary-button" id="openPaste">메모 붙여넣기</button>
       </div>
       <p id="exchangeResult" role="status"></p>
+      <div class="note-filter">
+        <input type="search" id="noteSearch" aria-label="메모 검색" placeholder="날짜, 근무, 메모 검색">
+        <button type="button" class="secondary-button" id="onlyPinned" aria-pressed="false">★ 중요</button>
+      </div>
       <div id="notesList" class="notes-list"></div>
     </section>
 
     <section id="statsView" class="app-view hidden-view">
       <div class="view-heading"><h2 id="statsTitle">통계</h2><span id="statsPattern" class="small-badge"></span></div>
+      <div id="ledgerNav"></div>
       <div class="breakdown-card allowance-card">
         <div class="pay-heading">
           <h3>초과수당 예상 <small>세전</small></h3>
@@ -75,6 +81,7 @@
           <div id="payBreakdown"></div>
         </div>
       </div>
+      <div id="ledgerPanel"></div>
       <div id="statsCards" class="stats-cards"></div>
       <div class="breakdown-card allowance-card">
         <h3>수당 계산 내역</h3>
@@ -87,6 +94,7 @@
         <p id="allowanceNote" class="allowance-note"></p>
       </div>
       <div class="breakdown-card"><h3>근무 유형별 현황</h3><div id="shiftBreakdown"></div></div>
+      <div id="ledgerAnnual"></div>
     </section>
 
     <nav class="bottom-nav" aria-label="주요 메뉴">
@@ -166,16 +174,25 @@
         <p>피클·뮤즈에는 “ShiftCal 근무는 조회만 하고, 메모는 ShiftCal 메모에 일정 제목으로 등록해 줘”라고 요청하세요.</p>
       </section>
       <p id="syncMessage" role="status"></p>
+      <p id="syncHealth"></p>
+      <button id="syncRetry" type="button" class="secondary-button" hidden>실패한 날짜만 다시 시도</button>
+      <button id="syncNew" type="button" class="secondary-button" hidden>새 메모 확인</button>
       <button id="syncStop" type="button" class="secondary-button" hidden>이 기기에서 연결 해제</button>
       <p>앱을 사용 중일 때 자동으로 동기화합니다. 앱을 다시 열거나 인증이 만료되면 재연결이 필요할 수 있습니다. 연결을 해제해도 Google 일정은 삭제되지 않습니다.</p>
       <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">Google 계정에서 접근 권한 관리</a>
     </div>
   </dialog>
 
-  <dialog id="settingsDialog">
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
     <form method="dialog" id="settingsForm" class="settings-form">
-      <div class="dialog-header"><h2>근무 설정</h2><button value="cancel" class="close-button" aria-label="닫기">×</button></div>
+      <div class="dialog-header"><h2 id="settingsTitle">근무 설정</h2><button value="cancel" formnovalidate class="close-button" aria-label="닫기">×</button></div>
       <button type="button" id="openSync" class="secondary-button">Google 캘린더 연동</button>
+      <div class="quick-tools">
+        <button type="button" id="openBatch" class="secondary-button">근무 일괄 변경</button>
+        <button type="button" id="openHistory" class="secondary-button">백업 및 복원</button>
+      </div>
+      <p id="backupAlert" class="form-hint compact-hint"></p>
+      <label>화면 모드<select id="themeMode"><option value="auto">기기 설정에 맞춤</option><option value="light">라이트</option><option value="dark">다크</option></select></label>
       <label>근무 패턴<select id="patternSelect"></select></label>
       <label class="anchor-label">기준일<input id="anchorDate" type="date" required></label>
       <label>기준일 근무<select id="anchorIndex"></select></label>
@@ -186,17 +203,16 @@
       </section>
       <label>근무 1회당 공통 제외시간<input id="allowanceBreakMinutes" type="number" min="0" max="1440" step="10" inputmode="numeric" value="0"><small class="field-unit">분</small></label>
       <p class="form-hint compact-hint">설정한 근무시간 안의 식사·수면·휴식 중 실제 근무로 인정되지 않는 시간을 입력하세요. 공통 제외시간은 총 실근무에서만 차감되며 야간근무시간에서는 자동 차감되지 않습니다.</p>
-      <div class="form-actions"><button value="cancel" class="secondary-button">취소</button><button id="saveSettings" value="default" class="primary-button">저장</button></div>
-      <hr>
-      <div class="backup-actions"><button type="button" id="exportButton" class="secondary-button">백업 내보내기</button><label class="file-button secondary-button">백업 가져오기<input id="importInput" type="file" accept="application/json"></label></div>
-      <p class="form-hint">날짜를 선택하면 해당 날짜의 근무와 메모를 따로 설정할 수 있습니다.</p>
+      <p class="form-hint">패턴과 시간은 마감하지 않은 모든 달에 적용됩니다. 지난 기록은 통계에서 월 마감으로 고정할 수 있습니다.</p>
+      <div class="form-actions"><button value="cancel" formnovalidate class="secondary-button">취소</button><button id="saveSettings" value="default" class="primary-button">저장</button></div>
     </form>
   </dialog>
 
-  <dialog id="overrideDialog">
+  <dialog id="overrideDialog" aria-labelledby="overrideTitle">
     <form method="dialog" id="overrideForm" class="settings-form">
       <div class="dialog-header"><h2 id="overrideTitle">날짜 근무 변경</h2><button value="cancel" class="close-button" aria-label="닫기">×</button></div>
       <label>근무<select id="overrideSelect"></select></label>
+      <p class="form-hint compact-hint" id="currentShift"></p>
       <div id="customShiftFields" class="custom-shift-fields hidden-view">
         <label>근무 이름<input id="customShiftName" maxlength="20" placeholder="예: 자원근무, 교육, 출장"></label>
         <div class="time-fields"><label>시작<input id="customStart" type="time" value="09:00"></label><label>종료<input id="customEnd" type="time" value="18:00"></label></div>
@@ -205,13 +221,51 @@
       </div>
       <div class="sync-info" id="googleNote" hidden><strong>Google 캘린더 · 읽기 전용</strong><p id="googleNoteText"></p></div>
       <label>메모<textarea id="noteInput" rows="4" maxlength="500" placeholder="이 날짜에 남길 메모를 입력해 주세요"></textarea></label>
+      <label class="checkbox-label"><input type="checkbox" id="pinNote">중요 메모로 고정</label>
       <div class="form-actions"><button value="cancel" class="secondary-button">취소</button><button id="clearOverride" type="button" class="danger-button">근무 변경 해제</button><button id="saveOverride" value="default" class="primary-button">저장</button></div>
     </form>
   </dialog>
+  <dialog id="historyDialog" aria-labelledby="historyTitle">
+    <div class="settings-form">
+      <div class="dialog-header"><h2 id="historyTitle">백업 및 복원</h2><button type="button" id="closeHistory" class="close-button" aria-label="닫기">×</button></div>
+      <p class="form-hint" id="backupStatus"></p>
+      <div class="quick-tools">
+        <button type="button" id="exportButton" class="primary-button">백업 내보내기</button>
+        <button type="button" id="pickFile" class="secondary-button">백업 가져오기</button>
+        <input id="importInput" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p class="form-hint">파일에 근무표, 개인 메모, 수당 기록이 포함됩니다. Google 메모와 연결 정보는 제외됩니다. 파일 앱에 안전하게 보관해 주세요.</p>
+      <hr>
+      <h3>이 기기의 이전 기록</h3>
+      <div id="historyList"></div>
+      <p class="form-hint">각 항목은 가장 최근 한 번만 보관합니다. 브라우저 데이터를 지우면 함께 사라집니다.</p>
+    </div>
+  </dialog>
+  <dialog id="restoreDialog" aria-labelledby="restoreTitle">
+    <div class="settings-form">
+      <div class="dialog-header"><h2 id="restoreTitle">복원 전 확인</h2></div>
+      <div id="restoreDetails" class="sync-info"></div>
+      <p class="form-hint">지금 기록 전체가 선택한 버전으로 바뀝니다. 현재 기록은 ‘복원 직전’에 따로 보관하고 Google 연결은 해제합니다. Google 일정은 삭제하지 않습니다.</p>
+      <div class="form-actions"><button type="button" id="cancelRestore" class="secondary-button">취소</button><button type="button" id="applyRestore" class="primary-button">이 기록으로 복원</button></div>
+    </div>
+  </dialog>
+  <dialog id="batchDialog" aria-labelledby="batchTitle">
+    <form id="batchForm" class="settings-form">
+      <div class="dialog-header"><h2 id="batchTitle">근무 일괄 변경</h2><button type="button" id="closeBatch" class="close-button" aria-label="닫기">×</button></div>
+      <div class="time-fields"><label>시작일<input type="date" id="batchFrom" required></label><label>종료일<input type="date" id="batchTo" required></label></div>
+      <label>기간 내 모든 날짜에 적용<select id="batchShift"></select></label>
+      <p class="sync-info" id="batchPreview" role="status"></p>
+      <p class="form-hint">비번과 휴일도 포함됩니다. 메모는 유지되며, 마감한 달은 변경할 수 없습니다.</p>
+      <div class="form-actions"><button type="button" class="secondary-button" id="undoBatch">일괄 변경 취소</button><button type="submit" class="primary-button" id="applyBatch">변경하기</button></div>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
   <script src="shift-engine.js"></script>
   <script src="stats-engine.js"></script>
   <script src="holiday-engine.js"></script>
   <script src="app-utils.js"></script>
+  <script src="edits.js"></script>
+  <script src="ledger.js"></script>
   <script src="storage.js"></script>
   <script src="calendar-sync.js"></script>
   <script src="calendar-ui.js"></script>
